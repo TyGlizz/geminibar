@@ -96,6 +96,8 @@ fn detail(st: &State, i: Island) -> String {
             what + &all.join(", ")
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Gpu => s.gpu.as_ref().map_or(tr("No NVIDIA card found").to_string(), |g| format!("{} {}, {}°C", g.name, percent(g.load), g.temp)),
+        Island::Music => st.track.as_ref().map_or(tr("Nothing playing").to_string(), |t| if t.artist.is_empty() { t.title.clone() } else { format!("{} – {}", t.title, t.artist) }),
         _ => String::new(),
     }
 }
@@ -133,6 +135,9 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
+        Island::Gpu => w("Graphics card"),
+        // The song and its buttons are in Home.
+        Island::Music => Some((tr("Music").to_string(), Act::Toggle(What::Home))),
         Island::Status | Island::Apps => None,
     }
 }
@@ -384,6 +389,58 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             }
             f.gap(5.0);
             f.text(&span(st.screen.total(day)), 13.0, 600, c.text);
+        }
+        Island::Gpu => {
+            f.icon(g::CPU, 15.0, c.dim);
+            f.gap(6.0);
+            f.text("GPU", 12.5, 400, c.dim);
+            f.gap(7.0);
+            match &st.stats.gpu {
+                Some(gpu) => {
+                    f.sized(&percent(gpu.load), "88%", 13.0, 600, c.text);
+                    f.gap(8.0);
+                    let hot = gpu.temp >= 83;
+                    f.sized(&format!("{}°", gpu.temp), "88°", 12.5, 400, if hot { c.warn } else { c.dim });
+                }
+                None => f.text("–", 13.0, 600, c.dim),
+            }
+        }
+        Island::Music => {
+            let Some(t) = &st.track else {
+                f.icon('\u{E8D6}', 15.0, c.dim);
+                f.gap(7.0);
+                f.text(tr("Music"), 12.5, 400, c.dim);
+                f.gap(14.0);
+                return;
+            };
+            f.x = 6.0;
+            f.add(28.0, |ui, r| {
+                let r = r.center(28.0, 28.0);
+                match &st.cover {
+                    Some(k) => ui.p.image(&k.1, r, 8.0, 1.0),
+                    None => ui.picture(&IconRef::App(t.app.clone()), r),
+                }
+            });
+            f.gap(9.0);
+            // Plain text, no scrolling and no dancing bars: nothing here moves unless the song changes.
+            let w = f.sh.measure(&t.title, 12.5, 600, None).0.max(f.sh.measure(&t.artist, 11.0, 400, None).0).ceil() + 2.0;
+            f.add(w.clamp(40.0, 150.0), |ui, r| {
+                if t.artist.is_empty() {
+                    ui.text(&t.title, r, 12.5, 600, c.text);
+                } else {
+                    ui.text(&t.title, rect(r.x, r.cy() - 16.0, r.w, 17.0), 12.5, 600, c.text);
+                    ui.text(&t.artist, rect(r.x, r.cy() + 1.0, r.w, 15.0), 11.0, 400, c.dim);
+                }
+            });
+            f.gap(6.0);
+            f.add(26.0, |ui, r| { ui.icon_button(r.center(26.0, 26.0), g::PREV, tr("Previous"), Act::Media(smooth_platform::media::Cmd::Prev)); });
+            f.add(28.0, |ui, r| {
+                let (gl, l) = if t.playing { (g::PAUSE, tr("Pause")) } else { (g::PLAY, tr("Play")) };
+                ui.icon_button(r.center(28.0, 28.0), gl, l, Act::Media(smooth_platform::media::Cmd::Toggle));
+            });
+            f.add(26.0, |ui, r| { ui.icon_button(r.center(26.0, 26.0), g::NEXT, tr("Next"), Act::Media(smooth_platform::media::Cmd::Next)); });
+            f.gap(8.0);
+            return;
         }
         Island::Wallpaper => {
             f.x = 5.0;

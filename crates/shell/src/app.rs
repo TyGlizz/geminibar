@@ -116,7 +116,7 @@ pub struct Services {
     pub net: Sender<net::Cmd>,
     pub notes: Sender<notify::Cmd>,
     pub light: Sender<power::Cmd>,
-    pub stats: Sender<Option<bool>>,
+    pub stats: Sender<(Option<bool>, bool)>,
     pub clips: Sender<()>,
     pub loader: Loader,
 }
@@ -446,7 +446,7 @@ impl App {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
         };
-        let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
+        let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network | Island::Gpu);
         let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
@@ -515,7 +515,9 @@ impl App {
                     Some(What::Widget(Island::Cpu)) => Some(false),
                     _ => None,
                 };
-                let _ = self.to.stats.send(top);
+                let card = matches!(self.shown.panel.as_ref().map(|p| &p.what), Some(What::Widget(Island::Gpu)));
+                let gpu = card || self.st.cfg.bar.order.contains(&Island::Gpu);
+                let _ = self.to.stats.send((top, gpu));
             }
             Tick::Pill => {
                 let now = Instant::now();
@@ -1516,7 +1518,7 @@ impl App {
                 self.st.screen_day = 0;
                 self.screen_time();
             }
-            What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::Network) => {
+            What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::Network | Island::Gpu) => {
                 self.st.top.clear();
                 self.later(Tick::Stats, 0);
             }

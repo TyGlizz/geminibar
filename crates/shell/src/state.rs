@@ -561,17 +561,21 @@ impl State {
             Pill::Code
         } else if self.timer.is_some() {
             Pill::Timer
-        } else if self.track.as_ref().is_some_and(|t| t.playing) {
+        } else if self.track.as_ref().is_some_and(|t| t.playing) && !self.music_island() {
             Pill::Media
         } else if let Some(i) = self.next_event() {
             Pill::Next(i)
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
-        } else if self.track.is_some() {
+        } else if self.track.is_some() && !self.music_island() {
             Pill::Media
         } else {
             Pill::Idle
         }
+    }
+    /// Music has an island of its own, so the pill leaves it alone.
+    pub fn music_island(&self) -> bool {
+        self.cfg.bar.order.contains(&Island::Music)
     }
     /// T3 Code, if it is installed.
     pub fn t3(&self) -> Option<&os::apps::App> {

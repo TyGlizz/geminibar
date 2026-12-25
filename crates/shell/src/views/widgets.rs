@@ -29,6 +29,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
+            Island::Gpu => (330.0, PAD * 2.0 + 30.0 + 92.0 + 2.0 * 68.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Apps => {
@@ -129,6 +130,31 @@ pub fn draw(ui: &mut Ui, w: &What) {
             }
             a.cut_top(6.0);
             ui.button(a.cut_top(34.0), None, tr("Free up space"), Kind::Normal, Act::Url("ms-settings:storagesense".into()));
+        }
+        Island::Gpu => {
+            let Some(g) = st.stats.gpu.clone() else {
+                title(ui, &mut a, tr("Graphics card"), "");
+                ui.text(tr("No NVIDIA card found"), a.cut_top(20.0), 13.0, 400, c.dim);
+                return;
+            };
+            title(ui, &mut a, tr("Graphics card"), &g.name);
+            big(ui, &mut a, g.load, tr("in use"));
+            let v = g.mem_used as f32 / g.mem_total.max(1) as f32;
+            let rows = [
+                (tr("Temperature"), format!("{}°C", g.temp), (g.temp as f32 / 100.0).min(1.0)),
+                (tr("Video memory"), format!("{} / {}", bytes(g.mem_used), bytes(g.mem_total)), v),
+            ];
+            for (label, value, share) in rows {
+                let r = a.cut_top(68.0).inset(0.0, 4.0);
+                ui.card(r);
+                let mut q = r.inset(14.0, 11.0);
+                let mut t = q.cut_top(20.0);
+                ui.right(&value, t.cut_right(150.0), 12.5, 600, c.text);
+                ui.text(label, t, 13.0, 400, c.dim);
+                let b = rect(q.x, q.bottom() - 8.0, q.w, 6.0);
+                ui.p.fill(b, 3.0, c.track);
+                ui.p.fill(rect(b.x, b.y, (b.w * share).max(6.0), b.h), 3.0, load_color(&c, share));
+            }
         }
         Island::Ai => limits(ui, a),
         Island::Github => github(ui, a),

@@ -26,6 +26,18 @@ pub struct Stats {
     /// Bytes per second.
     pub down: f64,
     pub up: f64,
+    /// The graphics card, when it is asked for and is an NVIDIA one.
+    pub gpu: Option<Gpu>,
+}
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Gpu {
+    pub name: String,
+    /// 0–1.
+    pub load: f32,
+    /// Degrees Celsius.
+    pub temp: u32,
+    pub mem_used: u64,
+    pub mem_total: u64,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Process {
@@ -40,6 +52,67 @@ pub struct Sampler {
     net: Option<(u64, u64, Instant)>,
     per_process: std::collections::HashMap<u32, u64>,
     process_total: u64,
+    /// Loaded the first time the card is asked for; `Some(None)` when there is none to read.
+    nvml: Option<Option<Nvml>>,
+}
+
+/// NVIDIA's own counters, read straight from the driver. Each look is a few microseconds and
+/// asks the card for nothing it does not already keep, so games do not notice.
+struct Nvml {
+    dev: *mut std::ffi::c_void,
+    name: String,
+    util: unsafe extern "system" fn(*mut std::ffi::c_void, *mut [u32; 2]) -> i32,
+    temp: unsafe extern "system" fn(*mut std::ffi::c_void, u32, *mut u32) -> i32,
+    mem: unsafe extern "system" fn(*mut std::ffi::c_void, *mut [u64; 3]) -> i32,
+}
+// The handle is only a number the driver hands out; the sampler lives on one thread anyway.
+unsafe impl Send for Nvml {}
+
+impl Nvml {
+    fn load() -> Option<Nvml> {
+        use windows::Win32::System::LibraryLoader::*;
+        unsafe {
+            // Only from System32, where the driver puts it, so no other copy can be slipped in.
+            let lib = LoadLibraryExW(w!("nvml.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
+            let f = |n: PCSTR| GetProcAddress(lib, n);
+            let init: unsafe extern "system" fn() -> i32 = std::mem::transmute(f(s!("nvmlInit_v2"))?);
+            let handle: unsafe extern "system" fn(u32, *mut *mut std::ffi::c_void) -> i32 = std::mem::transmute(f(s!("nvmlDeviceGetHandleByIndex_v2"))?);
+            let name: unsafe extern "system" fn(*mut std::ffi::c_void, *mut u8, u32) -> i32 = std::mem::transmute(f(s!("nvmlDeviceGetName"))?);
+            let n = Nvml {
+                dev: std::ptr::null_mut(),
+                name: String::new(),
+                util: std::mem::transmute(f(s!("nvmlDeviceGetUtilizationRates"))?),
+                temp: std::mem::transmute(f(s!("nvmlDeviceGetTemperature"))?),
+                mem: std::mem::transmute(f(s!("nvmlDeviceGetMemoryInfo"))?),
+            };
+            if init() != 0 {
+                return None;
+            }
+            let mut dev = std::ptr::null_mut();
+            if handle(0, &mut dev) != 0 {
+                return None;
+            }
+            let mut buf = [0u8; 96];
+            let label = if name(dev, buf.as_mut_ptr(), buf.len() as u32) == 0 {
+                let end = buf.iter().position(|b| *b == 0).unwrap_or(buf.len());
+                String::from_utf8_lossy(&buf[..end]).trim_start_matches("NVIDIA ").to_string()
+            } else {
+                "GPU".into()
+            };
+            Some(Nvml { dev, name: label, ..n })
+        }
+    }
+    fn read(&self) -> Option<Gpu> {
+        let (mut u, mut t, mut m) = ([0u32; 2], 0u32, [0u64; 3]);
+        unsafe {
+            if (self.util)(self.dev, &mut u) != 0 {
+                return None;
+            }
+            let _ = (self.temp)(self.dev, 0, &mut t);
+            let _ = (self.mem)(self.dev, &mut m);
+        }
+        Some(Gpu { name: self.name.clone(), load: u[0].min(100) as f32 / 100.0, temp: t, mem_used: m[2], mem_total: m[0] })
+    }
 }
 
 fn ft(t: FILETIME) -> u64 {
@@ -55,7 +128,8 @@ fn cpu_times() -> (u64, u64) {
 }
 
 impl Sampler {
-    pub fn sample(&mut self) -> Stats {
+    /// `gpu`: also look at the graphics card. Nothing of it is loaded until then.
+    pub fn sample(&mut self, gpu: bool) -> Stats {
         let (idle, total) = cpu_times();
         let (di, dt) = (idle.saturating_sub(self.cpu.0), total.saturating_sub(self.cpu.1));
         let first = self.cpu.1 == 0;
@@ -72,7 +146,8 @@ impl Sampler {
             (down, up) = (rx.saturating_sub(r0) as f64 / s, tx.saturating_sub(t0) as f64 / s);
         }
         self.net = Some((rx, tx, now));
-        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: disks(), down, up }
+        let gpu = if gpu { self.nvml.get_or_insert_with(Nvml::load).as_ref().and_then(Nvml::read) } else { None };
+        Stats { gpu, cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: disks(), down, up }
     }
 
     /// The hungriest programs, processes of one program added together.
