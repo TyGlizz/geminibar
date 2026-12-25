@@ -38,7 +38,9 @@ pub fn autostart() -> bool {
 pub fn set_autostart(on: bool) -> Done {
     util::reg_delete(HKEY_CURRENT_USER, APPROVED, APP);
     if on {
-        util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe().display()))
+        util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe().display()))?;
+        // Marked as switched on in Startup apps too: this Windows leaves entries without the mark unstarted.
+        util::reg_set_bytes(HKEY_CURRENT_USER, APPROVED, APP, &[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
     } else {
         util::reg_delete(HKEY_CURRENT_USER, RUN, APP);
         Ok(())
