@@ -4,9 +4,9 @@ use serde_json::Value;
 use std::fmt;
 
 /// Where releases come from.
-pub const REPO: &str = "fursonek/smooth";
+pub const REPO: &str = "TyGlizz/smooth-custom";
 /// The file of a release that is the program.
-const FILE: &str = "smooth.exe";
+const FILE: &str = "geminibar.exe";
 /// Nothing this program has a reason to be bigger than.
 pub const LARGEST: u64 = 64 << 20;
 
