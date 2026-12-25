@@ -79,6 +79,7 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::Music) => MEDIA | ICONS,
         What::Widget(I::Memory | I::Cpu | I::Disk | I::Network) => STATS | ICONS,
         What::Widget(I::Gpu) => STATS,
+        What::Widget(I::Music) => MEDIA | ICONS | APPS,
         What::Island(I::Ai) | What::Widget(I::Ai) => LIMITS | CLOCK,
         What::Island(I::Github) | What::Widget(I::Github) => GITHUB,
         What::Island(I::ScreenTime) | What::Widget(I::ScreenTime) => SCREEN | ICONS | VIEW,

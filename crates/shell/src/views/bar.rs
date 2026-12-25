@@ -136,8 +136,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::Gpu => w("Graphics card"),
-        // The song and its buttons are in Home.
-        Island::Music => Some((tr("Music").to_string(), Act::Toggle(What::Home))),
+        Island::Music => w("Music"),
         Island::Status | Island::Apps => None,
     }
 }

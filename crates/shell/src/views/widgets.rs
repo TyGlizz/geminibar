@@ -30,6 +30,11 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
             Island::Gpu => (330.0, PAD * 2.0 + 30.0 + 92.0 + 2.0 * 68.0),
+            Island::Music => {
+                let apps = music_apps(st).len().max(1);
+                let song = if st.track.is_some() { 116.0 + 14.0 } else { 0.0 };
+                (380.0, PAD * 2.0 + 30.0 + song + 24.0 + apps.div_ceil(5) as f32 * 82.0)
+            }
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Apps => {
@@ -154,6 +159,30 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 let b = rect(q.x, q.bottom() - 8.0, q.w, 6.0);
                 ui.p.fill(b, 3.0, c.track);
                 ui.p.fill(rect(b.x, b.y, (b.w * share).max(6.0), b.h), 3.0, load_color(&c, share));
+            }
+        }
+        Island::Music => {
+            title(ui, &mut a, tr("Music"), "");
+            if st.track.is_some() {
+                super::home::media(ui, a.cut_top(116.0));
+                a.cut_top(14.0);
+            }
+            ui.text(tr("Music apps"), a.cut_top(20.0), 12.5, 400, c.dim);
+            a.cut_top(4.0);
+            let apps = music_apps(st);
+            if apps.is_empty() {
+                ui.text(tr("No music apps found"), a.cut_top(20.0), 13.0, 400, c.dim);
+            }
+            for row in apps.chunks(5) {
+                let mut line = a.cut_top(82.0);
+                for app in row {
+                    let r = line.cut_left(68.0);
+                    line.cut_left(1.0);
+                    ui.picture(&IconRef::App(app.id.clone()), rect(r.cx() - 20.0, r.y + 6.0, 40.0, 40.0));
+                    let name = app.name.split(" - ").next().unwrap_or(&app.name);
+                    ui.p.text(name, rect(r.x, r.y + 52.0, r.w, 18.0), Ui::style(11.5, 400, c.text, smooth_compose::Align::Center));
+                    ui.spot(r, &app.name, 12.0, Act::App(app.id.clone()));
+                }
             }
         }
         Island::Ai => limits(ui, a),
@@ -540,4 +569,25 @@ pub fn body(ui: &mut Ui, w: &What) {
             ui.spot(r, &name, 12.0, Act::Wallpaper(p.clone()));
         }
     }
+}
+
+/// Installed apps that play music, Spotify first, without the extra shortcuts some of them bring along.
+pub fn music_apps(st: &State) -> Vec<&smooth_platform::apps::App> {
+    const KNOWN: &[&str] = &[
+        "spotify", "apple music", "itunes", "media player", "groove music", "vlc media player", "tidal", "deezer", "amazon music", "youtube music", "soundcloud", "musicbee", "foobar2000", "winamp", "aimp", "pandora",
+    ];
+    let mut out: Vec<(usize, &smooth_platform::apps::App)> = st
+        .apps
+        .iter()
+        .filter_map(|a| {
+            let n = a.name.to_lowercase();
+            if ["reset", "skinned", "uninstall", "documentation", "website"].iter().any(|x| n.contains(x)) {
+                return None;
+            }
+            KNOWN.iter().position(|k| n.starts_with(k)).or_else(|| KNOWN.iter().position(|k| n.contains(&format!(" {k}")))).map(|i| (i, a))
+        })
+        .collect();
+    out.sort_by_key(|(i, a)| (*i, a.name.len()));
+    out.dedup_by_key(|(i, _)| *i);
+    out.into_iter().map(|(_, a)| a).take(10).collect()
 }
