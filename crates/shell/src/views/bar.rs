@@ -475,12 +475,16 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
             });
             f.gap(6.0);
-            f.add(26.0, |ui, r| { ui.icon_button(r.center(26.0, 26.0), g::PREV, tr("Previous"), Act::Media(smooth_platform::media::Cmd::Prev)); });
+            f.add(26.0, |ui, r| {
+                ui.icon_button(r.center(26.0, 26.0), g::PREV, tr("Previous"), Act::Media(smooth_platform::media::Cmd::Prev));
+            });
             f.add(28.0, |ui, r| {
                 let (gl, l) = if t.playing { (g::PAUSE, tr("Pause")) } else { (g::PLAY, tr("Play")) };
                 ui.icon_button(r.center(28.0, 28.0), gl, l, Act::Media(smooth_platform::media::Cmd::Toggle));
             });
-            f.add(26.0, |ui, r| { ui.icon_button(r.center(26.0, 26.0), g::NEXT, tr("Next"), Act::Media(smooth_platform::media::Cmd::Next)); });
+            f.add(26.0, |ui, r| {
+                ui.icon_button(r.center(26.0, 26.0), g::NEXT, tr("Next"), Act::Media(smooth_platform::media::Cmd::Next));
+            });
             f.gap(8.0);
             return;
         }

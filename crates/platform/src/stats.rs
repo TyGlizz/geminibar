@@ -86,6 +86,7 @@ impl Drop for Nvml {
 }
 
 impl Nvml {
+    #[allow(clippy::missing_transmute_annotations)]
     fn load() -> Option<Nvml> {
         use windows::Win32::System::LibraryLoader::*;
         unsafe {

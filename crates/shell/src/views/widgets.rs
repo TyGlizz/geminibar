@@ -145,10 +145,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
             title(ui, &mut a, tr("Graphics card"), &g.name);
             big(ui, &mut a, g.load, tr("in use"));
             let v = g.mem_used as f32 / g.mem_total.max(1) as f32;
-            let rows = [
-                (tr("Temperature"), format!("{}°C", g.temp), (g.temp as f32 / 100.0).min(1.0)),
-                (tr("Video memory"), format!("{} / {}", bytes(g.mem_used), bytes(g.mem_total)), v),
-            ];
+            let rows = [(tr("Temperature"), format!("{}°C", g.temp), (g.temp as f32 / 100.0).min(1.0)), (tr("Video memory"), format!("{} / {}", bytes(g.mem_used), bytes(g.mem_total)), v)];
             for (label, value, share) in rows {
                 let r = a.cut_top(68.0).inset(0.0, 4.0);
                 ui.card(r);
@@ -600,7 +597,22 @@ pub fn body(ui: &mut Ui, w: &What) {
 /// Installed apps that play music, Spotify first, without the extra shortcuts some of them bring along.
 pub fn music_apps(st: &State) -> Vec<&smooth_platform::apps::App> {
     const KNOWN: &[&str] = &[
-        "spotify", "apple music", "itunes", "media player", "groove music", "vlc media player", "tidal", "deezer", "amazon music", "youtube music", "soundcloud", "musicbee", "foobar2000", "winamp", "aimp", "pandora",
+        "spotify",
+        "apple music",
+        "itunes",
+        "media player",
+        "groove music",
+        "vlc media player",
+        "tidal",
+        "deezer",
+        "amazon music",
+        "youtube music",
+        "soundcloud",
+        "musicbee",
+        "foobar2000",
+        "winamp",
+        "aimp",
+        "pandora",
     ];
     let mut out: Vec<(usize, &smooth_platform::apps::App)> = st
         .apps
