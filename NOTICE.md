@@ -1,6 +1,7 @@
-# GeminiBar
+# Notice
 
-GeminiBar is a modified version of [Smooth](https://github.com/fursonek/smooth) by fursonek and the Smooth contributors.
-It is distributed under the same licence, the GNU General Public License v3.0 (see LICENSE).
+GeminiBar is a modified version of [Smooth](https://github.com/fursonek/smooth) by fursonek and the Smooth contributors, based on
+Smooth 0.6.0 and changed in December 2026. It is distributed under the same license, the GNU General Public License v3.0 (see LICENSE).
 
-Changes: renamed to GeminiBar, program file `geminibar.exe`, settings in `%LOCALAPPDATA%\GeminiBar`, updates point at this repository and are off by default.
+Changes: new name and icon, Music and graphics card islands, US defaults, lighter default glass, and updates that point to this
+repository and are off by default. The full list is in the git history.
