@@ -48,6 +48,8 @@ pub mod g {
     pub const PASTE: char = '\u{E77F}';
     pub const CAMERA: char = '\u{E722}';
     pub const MIC: char = '\u{E720}';
+    pub const MIC_OFF: char = '\u{EC54}';
+    pub const HANG_UP: char = '\u{E778}';
     pub const SUN: char = '\u{E706}';
     pub const NIGHT: char = '\u{F08C}';
     pub const TIMER: char = '\u{E916}';
@@ -384,6 +386,20 @@ impl<'a, 'p> Ui<'a, 'p> {
                 }
             }
             None => self.picture(&app, r),
+        }
+    }
+    /// Somebody's picture in a circle, with a ring while they speak.
+    pub fn face(&self, url: &str, name: &str, r: Rect, speaking: bool) {
+        match self.st.icon(&format!("{}{url}", crate::icons::WEB)).filter(|_| !url.is_empty()) {
+            Some(b) => self.p.image(&b, r, r.h / 2.0, 1.0),
+            None => {
+                self.p.circle(r.cx(), r.cy(), r.h / 2.0, self.c.track);
+                let l: String = name.chars().next().unwrap_or('?').to_uppercase().collect();
+                self.center(&l, r, r.h * 0.46, 600, self.c.text);
+            }
+        }
+        if speaking {
+            self.p.ring(r.cx(), r.cy(), r.h / 2.0 + 1.0, 2.2, 1.0, self.c.good, self.c.good);
         }
     }
     pub fn empty(&self, r: Rect, glyph: char, title: &str, sub: &str) {

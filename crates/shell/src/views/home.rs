@@ -1,5 +1,6 @@
 //! The pill's main panel: music, timer, things kept, the day.
 use super::bar::{greeting, music_color};
+use super::widgets::{music_apps, next_height, up_next};
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
@@ -38,7 +39,36 @@ fn agenda_height(st: &State) -> f32 {
     }
 }
 
+/// The most rows of songs, two in each.
+const SONGS: usize = 3;
+/// The row of music apps, with the space below it.
+const APPS: f32 = 44.0 + 10.0;
+
+/// How many rows of songs there is room for, and whether the music apps fit too. The rest of the panel comes first:
+/// with a whole month open there may be room for neither.
+fn music_room(st: &State, ctx: Ctx) -> (usize, bool) {
+    if !st.cfg.home.media {
+        return (0, false);
+    }
+    // The bar needs its place beside the panel.
+    let room = ctx.h - 24.0 - 60.0 - base(st);
+    let apps = !music_apps(st).is_empty();
+    // How to set Spotify up is only told in the panel of the island, not every time the pill is opened.
+    let most = if st.spotify.status == smooth_platform::spotify::Status::Off { 0 } else { SONGS };
+    let songs = |room: f32| (1..=most).rev().find(|n| next_height(st, 2, *n) <= room).unwrap_or(0);
+    match songs(room - if apps { APPS } else { 0.0 }) {
+        0 if songs(room) > 0 => (songs(room), false),
+        n => (n, apps && room >= APPS),
+    }
+}
+
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
+    let (songs, apps) = music_room(st, ctx);
+    let more = if songs > 0 { next_height(st, 2, songs) } else { 0.0 } + if apps { APPS } else { 0.0 };
+    (W, (base(st) + more).min(ctx.h - 24.0))
+}
+/// The height of everything but what comes next and the music apps.
+fn base(st: &State) -> f32 {
     let h = &st.cfg.home;
     let mut y = PAD + 50.0 + 12.0;
     if h.media && st.track.is_some() {
@@ -53,7 +83,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     if h.calendar {
         y += 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
     }
-    (W, y.min(ctx.h - 24.0))
+    y
 }
 
 pub fn draw(ui: &mut Ui) {
@@ -81,6 +111,22 @@ pub fn draw(ui: &mut Ui) {
     if h.media && st.track.is_some() {
         media(ui, a.cut_top(116.0));
         a.cut_top(10.0);
+    }
+    let (songs, apps) = music_room(st, ui.ctx);
+    let height = if songs > 0 { next_height(st, 2, songs) } else { 0.0 };
+    if height > 0.0 {
+        up_next(ui, a.cut_top(height - 14.0), 2, songs);
+        a.cut_top(14.0);
+    }
+    if apps {
+        let mut line = a.cut_top(44.0);
+        a.cut_top(10.0);
+        ui.text(tr("Music apps"), line.cut_left(92.0), 12.5, 400, c.dim);
+        for app in music_apps(st).into_iter().take((line.w / 46.0) as usize) {
+            let r = line.cut_left(46.0).center(40.0, 40.0);
+            ui.picture(&IconRef::App(app.id.clone()), r.center(30.0, 30.0));
+            ui.spot(r, &app.name, 12.0, Act::App(app.id.clone())).tip = Some(app.name.clone());
+        }
     }
     if h.timer {
         timer(ui, a.cut_top(52.0));

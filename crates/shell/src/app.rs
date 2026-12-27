@@ -123,6 +123,8 @@ struct Passing {
 pub struct Services {
     pub audio: Sender<audio::Cmd>,
     pub media: Sender<media::Cmd>,
+    pub discord: os::discord::Remote,
+    pub spotify: Sender<os::spotify::Cmd>,
     pub net: Sender<net::Cmd>,
     /// While something needs them.
     pub notes: Option<Sender<notify::Cmd>>,
@@ -247,7 +249,11 @@ fn power_source_changed(before: Option<power::Battery>, after: Option<power::Bat
 impl App {
     pub fn new(run: Run) -> Result<App> {
         let _ = std::fs::create_dir_all(util::data_dir());
-        let cfg = Config::load(&file("config.toml"));
+        let mut cfg = Config::load(&file("config.toml"));
+        // The first time, do not start with an island that has nothing to say.
+        if !cfg.general.welcomed && !os::stats::has_nvidia() {
+            cfg.bar.order.retain(|i| *i != Island::Gpu);
+        }
         let look = util::system_look();
         win::register()?;
         let host = win::host()?;
@@ -266,6 +272,8 @@ impl App {
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
+            discord: os::discord::start(link.post(Msg::Discord)),
+            spotify: os::spotify::start(link.post(Msg::Spotify)),
             net: net::start(link.post(Msg::Net)),
             notes: st.cfg.reads_notifications().then(|| notify::start(link.post(Msg::Notes))),
             light: power::brightness(link.post(Msg::Screens)),
@@ -274,6 +282,8 @@ impl App {
             clips: jobs::clips(&link),
             loader: Loader::new(&link),
         };
+        to.discord.send(os::discord::Cmd::Follow(discord_app(&st.cfg)));
+        let _ = to.spotify.send(os::spotify::Cmd::Follow(spotify_app(&st.cfg)));
         let mut a = App {
             gfx,
             st,
@@ -923,7 +933,25 @@ impl App {
                 st.players = players;
                 self.dirty |= topic::PLAYERS;
             }
+            Msg::Discord(d) => {
+                let over = st.discord.call.is_some() && d.call.is_none();
+                st.discord = d;
+                self.dirty |= topic::DISCORD;
+                // The island goes away with the call, and so does what it opened.
+                if over && self.shown.panel.as_ref().is_some_and(|p| p.what == What::Widget(Island::Discord)) {
+                    self.close(false);
+                }
+            }
+            Msg::Spotify(s) => {
+                st.spotify = s;
+                self.dirty |= topic::SPOTIFY;
+            }
             Msg::Track(t) => {
+                // A new song leaves the list of what comes next.
+                let moved = st.track.as_ref().map(|t| &t.title) != t.as_ref().map(|t| &t.title);
+                if moved && self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Home | What::Widget(Island::Music))) {
+                    let _ = self.to.spotify.send(os::spotify::Cmd::Look);
+                }
                 let new = t.as_ref().and_then(|t| t.cover.clone());
                 match new {
                     Some(p) => {
@@ -1622,6 +1650,9 @@ impl App {
         self.clear_tray_menu();
         self.close_menu();
         self.cancel(Tick::Unhover);
+        if matches!(what, What::Home | What::Widget(Island::Music)) {
+            let _ = self.to.spotify.send(os::spotify::Cmd::Look);
+        }
         // A screen that has just lost its bar cannot show anything.
         let monitor = monitor.filter(|m| self.screen(*m).is_some()).unwrap_or_else(|| match &self.shown.panel {
             Some(p) => p.monitor,
@@ -1737,7 +1768,8 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github), (Field::DiscordApp, &c.discord.app), (Field::SpotifyApp, &c.spotify.app)]
+                {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
@@ -2158,6 +2190,12 @@ impl App {
             self.st.notes.clear();
             self.st.notes_denied = false;
         }
+        if spotify_app(&was) != spotify_app(&now) {
+            let _ = self.to.spotify.send(os::spotify::Cmd::Follow(spotify_app(&now)));
+        }
+        if discord_app(&was) != discord_app(&now) {
+            self.to.discord.send(os::discord::Cmd::Follow(discord_app(&now)));
+        }
         if was.alerts.agents != now.alerts.agents {
             self.after(Tick::Agents, 0);
         }
@@ -2256,6 +2294,16 @@ pub fn start(run: Run) -> Result<()> {
     unsafe { windows::Win32::System::Ole::OleInitialize(None)? };
     App::new(run)?.main_loop();
     Ok(())
+}
+
+/// Who to be to Discord, if its island is on the bar.
+fn discord_app(cfg: &Config) -> Option<String> {
+    cfg.discord.id().filter(|_| cfg.bar.order.contains(&Island::Discord))
+}
+
+/// Who to be to Spotify, if music is on the bar or in the home panel.
+fn spotify_app(cfg: &Config) -> Option<String> {
+    cfg.spotify.id().filter(|_| cfg.home.media || cfg.bar.order.contains(&Island::Music))
 }
 
 fn active_levels(listening: bool, playing: bool, incoming: [f32; os::audio::BANDS]) -> Option<[f32; os::audio::BANDS]> {

@@ -28,6 +28,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
         Page::Ai => (g::BOLT, tr("AI limits")),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
+        Page::Connect => (g::HEADPHONES, "Discord and Spotify"),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
         Page::About => (g::INFO, tr("About")),
     }
@@ -194,6 +195,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::ShowDesktop => tr("Show desktop"),
         Island::Music => tr("Music"),
         Island::Gpu => tr("Graphics card"),
+        Island::Discord => "Discord",
     }
 }
 
@@ -459,6 +461,10 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Accounts"));
             l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
         }
+        Page::Connect => {
+            discord(l);
+            spotify(l);
+        }
         Page::Privacy => {
             l.section(tr("What stays here"));
             l.note(tr("There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
@@ -466,6 +472,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
             l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
+            l.note("Discord and Spotify are asked only after you set them up. What lets GeminiBar in stays on this PC, encrypted by Windows.");
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {
@@ -487,6 +494,85 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
         }
     }
+}
+
+/// What Discord and Spotify have to be told on their pages. The first is what `platform::discord` sends, the second is where
+/// `platform::spotify` listens.
+const DISCORD_REDIRECT: &str = "http://127.0.0.1";
+const SPOTIFY_REDIRECT: &str = "http://127.0.0.1:43117/callback";
+
+/// Calls on the bar. Every user needs an application of their own, so this says how to get one until it works.
+fn discord(l: &mut List) {
+    use smooth_platform::discord::{Cmd, Status};
+    let st = l.ui.st;
+    let (id, on) = (st.cfg.discord.id(), st.cfg.bar.order.contains(&Island::Discord));
+    l.section("Discord");
+    let now = match (&id, &st.discord.status) {
+        (None, _) => "Not set up yet: the steps are below",
+        _ if !on => "Turn on the island to use it",
+        (_, Status::On) => "Connected",
+        (_, Status::Asking) => "Allow it in Discord",
+        (_, Status::Ask(_)) => "One step left: connect it",
+        (_, Status::Off) => "Waiting for the Discord app to start",
+    };
+    l.field("Application ID", now, Field::DiscordApp, "Only digits");
+    l.switch(
+        "Show my calls on the bar",
+        "Who is speaking, with mute, deafen and leave. Hidden between calls",
+        on,
+        Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != Island::Discord) } else { c.bar.order.push(Island::Discord) })),
+    );
+    if let (Some(_), true, Status::Ask(why)) = (&id, on, &st.discord.status) {
+        l.button("Connect", "Discord asks you to allow it", "Connect Discord", Act::Discord(Cmd::Connect));
+        if !why.is_empty() {
+            l.note(&format!("Last try: {why}"));
+        }
+    }
+    if id.is_some() && !matches!(st.discord.status, Status::Ask(_)) {
+        return;
+    }
+    l.section("How to set up Discord");
+    l.button("1. Make an application", "Click New Application there. Any name will do", "Open page", Act::Url("https://discord.com/developers/applications".into()));
+    l.button("2. Under OAuth2, add this redirect first", DISCORD_REDIRECT, "Copy", Act::Copy(DISCORD_REDIRECT.into()));
+    l.note("3. On the same page turn on Public Client, then save the changes.");
+    l.note("4. Under General Information, copy the Application ID and paste it above. Never paste a client secret or a token: GeminiBar does not need one.");
+    l.note("5. Start Discord on this PC and click Connect Discord, here or on the bar.");
+    l.note("Until Discord approves an application, it works only for its owner and up to 50 testers they invite. That is why everybody makes their own.");
+}
+
+/// What Spotify plays next.
+fn spotify(l: &mut List) {
+    use smooth_platform::spotify::{Cmd, Status};
+    let st = l.ui.st;
+    let id = st.cfg.spotify.id();
+    let wanted = st.cfg.home.media || st.cfg.bar.order.contains(&Island::Music);
+    l.section("Spotify");
+    let now = match (&id, &st.spotify.status) {
+        (None, _) => "Not set up yet: the steps are below",
+        _ if !wanted => "Turn on Music for the bar or the home panel",
+        (_, Status::On) => "Connected",
+        (_, Status::Asking) => "Allow it in your browser",
+        (_, Status::Ask(_)) => "One step left: connect it",
+        (_, Status::Off) => "Getting ready",
+    };
+    l.field("Client ID", now, Field::SpotifyApp, "32 letters and digits");
+    if let (Some(_), true, Status::Ask(why)) = (&id, wanted, &st.spotify.status) {
+        l.button("Connect", "Your browser asks you to allow it", "Connect Spotify", Act::Spotify(Cmd::Connect));
+        if !why.is_empty() {
+            l.note(&format!("Last try: {why}"));
+        }
+    }
+    if id.is_some() && !matches!(st.spotify.status, Status::Ask(_)) {
+        return;
+    }
+    l.section("How to set up Spotify");
+    l.note("This shows the songs that come next. The player and its buttons work without it, for Spotify and every other app.");
+    l.button("1. Make an app", "Click Create app there. Any name will do", "Open page", Act::Url("https://developer.spotify.com/dashboard".into()));
+    l.button("2. Add exactly this redirect URI", SPOTIFY_REDIRECT, "Copy", Act::Copy(SPOTIFY_REDIRECT.into()));
+    l.note("3. Choose Web API as what you plan to use, and save.");
+    l.note("4. Copy the Client ID and paste it above. Never paste the client secret: GeminiBar does not need it.");
+    l.note("5. Click Connect Spotify, here or in the music panel.");
+    l.note("The owner of the app needs Spotify Premium, and up to 5 people can use it. Whoever owns it adds the others under User Management.");
 }
 
 /// Limits from anywhere, in the format of `usage::own`.

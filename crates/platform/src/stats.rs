@@ -85,6 +85,11 @@ impl Drop for Nvml {
     }
 }
 
+/// Whether the driver that tells about the graphics card is there. Nothing is loaded.
+pub fn has_nvidia() -> bool {
+    std::path::Path::new(&std::env::var_os("SystemRoot").unwrap_or("C:\\Windows".into())).join(r"System32\nvml.dll").is_file()
+}
+
 impl Nvml {
     #[allow(clippy::missing_transmute_annotations)]
     fn load() -> Option<Nvml> {

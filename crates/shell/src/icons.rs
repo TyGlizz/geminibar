@@ -9,6 +9,9 @@ pub static SIZE: AtomicI32 = AtomicI32::new(64);
 /// Pictures that came with notifications.
 pub const FACE: &str = "face:";
 
+/// Pictures of people and servers on Discord, and of songs on Spotify.
+pub const WEB: &str = "web:";
+
 /// Pictures to look at closely: only a few of them are kept.
 pub const BIG: &str = "big:";
 
@@ -25,6 +28,11 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     }
     if let Some(p) = key.strip_prefix(FACE) {
         return image::load(p, 128).ok();
+    }
+    if let Some(u) = key.strip_prefix(WEB) {
+        // Whatever a message says, nothing is fetched from anywhere else.
+        let ours = ["https://cdn.discordapp.com/", "https://i.scdn.co/"].iter().any(|s| u.starts_with(s));
+        return ours.then(|| smooth_platform::web::fetch(u, 2 << 20, |_| {}).ok()).flatten().and_then(|b| image::decode(&b, 96).ok());
     }
     if key.starts_with("tray:") || key.is_empty() {
         return None;

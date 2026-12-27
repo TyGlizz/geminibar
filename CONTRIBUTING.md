@@ -60,8 +60,8 @@ so try the build before the tag. To take a release back, delete it on GitHub and
 
 ## Reporting a problem
 
-Say which build of Windows you have (`winver`), how many screens and at what scaling, and whether it also happens with `--try`. If Smooth ended by itself,
-add `%LOCALAPPDATA%\Smooth\crash.txt`.
+Say which build of Windows you have (`winver`), how many screens and at what scaling, and whether it also happens with `--try`. If GeminiBar ended by itself,
+add `%LOCALAPPDATA%\GeminiBar\crash.txt`.
 
 ## Licence
 

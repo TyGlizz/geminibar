@@ -84,11 +84,12 @@ pub enum Page {
     Keys,
     Ai,
     Feeds,
+    Connect,
     Privacy,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Connect, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -108,6 +109,9 @@ pub enum Field {
     WifiPassword,
     Town,
     Github,
+    /// Who this program is to Discord, and to Spotify.
+    DiscordApp,
+    SpotifyApp,
     Calendar,
     /// A file or address with limits.
     Limits,
@@ -174,6 +178,8 @@ pub enum Act {
     ShowDesktop,
     CloseWindow(isize),
     Media(os::media::Cmd),
+    Discord(os::discord::Cmd),
+    Spotify(os::spotify::Cmd),
     Timer(i64),
     Focus,
     TimerPause,
@@ -372,6 +378,8 @@ pub struct State {
 
     pub track: Option<os::media::Track>,
     pub players: Vec<os::media::Player>,
+    pub discord: os::discord::Discord,
+    pub spotify: os::spotify::Spotify,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
@@ -462,6 +470,8 @@ impl State {
             wanted: Default::default(),
             track: None,
             players: vec![],
+            discord: Default::default(),
+            spotify: Default::default(),
             cover: None,
             levels: Default::default(),
             sound: Default::default(),

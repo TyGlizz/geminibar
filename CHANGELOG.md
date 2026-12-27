@@ -3,6 +3,22 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.7.0
+
+### New
+
+- Discord calls have an island: who is speaking, and buttons to mute, deafen and leave. It is hidden between calls. Click it for
+  everybody in the call.
+- "Up next" shows the songs Spotify plays next, in the home panel and in the music panel. Click one to skip to it.
+- The home panel has your music apps, one click away.
+- Settings > Discord and Spotify is where you connect both, with the steps. Each needs a free ID of your own from their website.
+  Up next needs Spotify Premium.
+
+### Better
+
+- The first start leaves the graphics card island out on PCs without an NVIDIA card. You can add it under Settings > Bar.
+- GeminiBar asks Discord and Spotify for nothing until you set them up, and what lets it in is kept encrypted on your PC.
+
 ## 0.6.1
 
 The first GeminiBar on top of Smooth 0.6.0. Everything below 0.6.1 is the history of Smooth.

@@ -156,6 +156,92 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Windows(id.into())
         }
         "carried" => What::Carried(61),
+        "music-next" | "music-ask" | "music-new" | "home-next" | "home-month" => {
+            use smooth_core::spotify::Song;
+            let s = |title: &str, by: &str| Song { title: title.into(), by: by.into(), cover: String::new() };
+            if let Some(t) = &mut st.track {
+                t.app = "Spotify.exe".into();
+            }
+            let next = vec![
+                s("Slow Harbour", "The Lanterns"),
+                s("Paper Kites in the Rain, extended version with the long outro", "Mira Vale, Otto Finn"),
+                s("Northbound", "Cass"),
+                s("Glass Garden", "Hollow Pines"),
+                s("Second Sun", "Ivo"),
+                s("Tidewater", "June and the Owls"),
+                s("Not shown", "Nobody"),
+            ];
+            st.spotify = os::spotify::Spotify { status: os::spotify::Status::On, next };
+            if name == "music-ask" {
+                st.spotify = os::spotify::Spotify { status: os::spotify::Status::Ask(String::new()), next: vec![] };
+            }
+            if name == "music-new" {
+                st.spotify = Default::default();
+            }
+            if name.starts_with("home") {
+                if let Some(a) = st.apps.first().cloned() {
+                    st.apps.extend(["Spotify", "Apple Music", "iTunes"].map(|n| os::apps::App { name: n.into(), ..a.clone() }));
+                }
+                st.cfg.home.media = true;
+                st.month = name == "home-month";
+                return Some(vec![What::Home]);
+            }
+            What::Widget(Island::Music)
+        }
+        // What somebody sees who has just started it for the first time.
+        "new" => {
+            let look = os::util::SystemLook { dark: st.pal.dark, transparency: true, animations: true, h24: false, language: "en", accent: None };
+            let mut new = State::new(Config::default(), look);
+            (new.apps, new.tasks, new.now, new.day) = (std::mem::take(&mut st.apps), std::mem::take(&mut st.tasks), st.now, st.day);
+            new.pal = st.pal;
+            *st = new;
+            return Some(vec![]);
+        }
+        "connect-ready" | "connect-no" | "connect-on" | "connect-spotify" => {
+            (st.cfg.discord.app, st.cfg.spotify.app) = ("123456789012345678".into(), "0123456789abcdef0123456789abcdef".into());
+            if name == "connect-spotify" {
+                st.cfg.spotify.app.clear();
+            }
+            st.cfg.bar.order.push(Island::Discord);
+            for (f, t) in [(Field::DiscordApp, &st.cfg.discord.app), (Field::SpotifyApp, &st.cfg.spotify.app)] {
+                st.drafts.insert(f, TextBox::new(t));
+            }
+            let why = if name == "connect-no" { "Add http://127.0.0.1 under OAuth2 > Redirects on Discord's developer page, and save" } else { "" };
+            (st.discord.status, st.spotify.status) = match name {
+                "connect-on" => (os::discord::Status::On, os::spotify::Status::On),
+                "connect-spotify" => (os::discord::Status::On, os::spotify::Status::Off),
+                _ => (os::discord::Status::Ask(why.into()), os::spotify::Status::Ask(String::new())),
+            };
+            What::Settings(Page::Connect)
+        }
+        "discord" | "discord-new" | "discord-no" | "discord-quiet" | "discord-ask" | "discord-panel" => {
+            use smooth_core::discord::{Call, Person};
+            let p = |name: &str, speaking, muted| Person { name: name.into(), speaking, muted, ..Default::default() };
+            st.cfg.bar.order.retain(|i| !matches!(i, Island::Wallpaper | Island::Github | Island::Disk));
+            st.cfg.bar.order.insert(0, Island::Discord);
+            let loud = name != "discord-quiet";
+            let people = vec![p("Jay", loud, false), p("Mia", false, false), p("Kay", false, true), p("Ada", false, false)];
+            let call = Call { id: "1".into(), name: "Zombieville".into(), server: "Lighthouse".into(), icon: String::new(), people };
+            st.discord = os::discord::Discord {
+                status: os::discord::Status::On,
+                call: Some(call),
+                mute: name == "discord-quiet",
+                deaf: false,
+                trouble: if name == "discord-no" { "Discord did not answer".into() } else { String::new() },
+            };
+            if name == "discord-ask" {
+                st.discord = os::discord::Discord { status: os::discord::Status::Ask(String::new()), ..Default::default() };
+            }
+            if name == "discord-new" {
+                st.discord = Default::default();
+            } else {
+                st.cfg.discord.app = "123456789012345678".into();
+            }
+            if name != "discord-panel" {
+                return Some(vec![]);
+            }
+            What::Widget(Island::Discord)
+        }
         "quick" => What::Quick(Quick::Main),
         "tray-quick" | "tray-pins" | "tray-bar" => {
             for (id, label) in [

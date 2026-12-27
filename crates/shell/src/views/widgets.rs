@@ -13,6 +13,8 @@ use smooth_platform::wins::Win;
 const PAD: f32 = 18.0;
 const TOP: usize = 6;
 const TRANSPORT: f32 = 44.0;
+/// The most people of a call that are listed.
+const CALL: usize = 10;
 /// One window among those of an app.
 pub const PREVIEW: (f32, f32) = (230.0, 170.0);
 
@@ -36,8 +38,9 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Music => {
                 let apps = music_apps(st).len().max(1);
                 let song = if st.track.is_some() { 116.0 + 14.0 } else { 0.0 };
-                (380.0, PAD * 2.0 + 30.0 + song + 24.0 + apps.div_ceil(5) as f32 * 82.0)
+                (380.0, PAD * 2.0 + 30.0 + song + next_height(st, 1, NEXT) + 24.0 + apps.div_ceil(5) as f32 * 82.0)
             }
+            Island::Discord => (320.0, PAD * 2.0 + 30.0 + in_call(st) as f32 * 42.0 + 14.0 + 40.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Apps => {
@@ -48,6 +51,77 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
         },
         _ => (300.0, 200.0),
     }
+}
+
+/// The most rows of songs that are listed in the panel of the island.
+const NEXT: usize = 6;
+const SONG: f32 = 46.0;
+
+/// Whether there is something to say about Spotify: what is next while it is the one that plays, and how to
+/// connect it whatever plays.
+fn spotify(st: &State) -> bool {
+    use smooth_platform::spotify::Status;
+    let plays = || st.track.as_ref().is_some_and(|t| t.app.to_lowercase().contains("spotify"));
+    match st.spotify.status {
+        Status::Off => st.cfg.spotify.id().is_none() && plays(),
+        Status::On => plays(),
+        _ => true,
+    }
+}
+/// With the space below it. `cols` songs beside each other, in not more than `rows`.
+pub(super) fn next_height(st: &State, cols: usize, rows: usize) -> f32 {
+    use smooth_platform::spotify::Status;
+    if !spotify(st) {
+        return 0.0;
+    }
+    24.0 + 14.0
+        + match st.spotify.status {
+            Status::On => st.spotify.next.len().div_ceil(cols).clamp(1, rows) as f32 * SONG,
+            _ => 36.0,
+        }
+}
+/// What Spotify plays next. A click goes there.
+pub(super) fn up_next(ui: &mut Ui, mut a: Rect, cols: usize, rows: usize) {
+    use smooth_platform::spotify::{Cmd, Status};
+    let (st, c) = (ui.st, ui.c);
+    let s = &st.spotify;
+    let mut head = a.cut_top(24.0);
+    if let Status::Ask(why) = &s.status {
+        ui.right(why, head.cut_right(250.0), 12.0, 400, c.dim);
+    }
+    ui.text("Up next", head, 12.5, 400, c.dim);
+    match s.status {
+        Status::Ask(_) => {
+            ui.button(a.cut_top(34.0), None, "Connect Spotify", Kind::Normal, Act::Spotify(Cmd::Connect));
+            return;
+        }
+        Status::Off => {
+            ui.button(a.cut_top(34.0), None, "Set up Spotify", Kind::Normal, Act::Open(What::Settings(Page::Connect)));
+            return;
+        }
+        Status::Asking => return ui.text("Allow it in your browser", a.cut_top(34.0), 13.0, 400, c.text),
+        _ if s.next.is_empty() => return ui.text("Nothing is queued", a.cut_top(34.0), 13.0, 400, c.dim),
+        _ => {}
+    }
+    let (top, w) = (a, (a.w - 16.0 * (cols - 1) as f32) / cols as f32);
+    for (i, song) in s.next.iter().take(rows * cols).enumerate() {
+        let row = rect(top.x + (i % cols) as f32 * (w + 16.0), top.y + (i / cols) as f32 * SONG, w, SONG);
+        let mut r = row.inset(0.0, 4.0);
+        let art = r.cut_left(38.0);
+        match st.icon(&format!("{}{}", crate::icons::WEB, song.cover)).filter(|_| !song.cover.is_empty()) {
+            Some(b) => ui.p.image(&b, art, 8.0, 1.0),
+            None => ui.p.fill(art, 8.0, c.track),
+        }
+        r.cut_left(11.0);
+        ui.text(&song.title, rect(r.x, r.y + 1.0, r.w, 18.0), 13.0, 600, c.text);
+        ui.text(&song.by, rect(r.x, r.y + 19.0, r.w, 17.0), 11.5, 400, c.dim);
+        ui.spot(row.inset(-6.0, 1.0), "Play", 10.0, Act::Spotify(Cmd::Skip(i + 1))).detail = song.title.clone();
+    }
+}
+
+/// How many rows the people in a call take.
+fn in_call(st: &State) -> usize {
+    st.discord.call.as_ref().map_or(1, |c| c.people.len().clamp(1, CALL))
 }
 
 fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
@@ -164,6 +238,10 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 super::home::media(ui, a.cut_top(116.0));
                 a.cut_top(14.0);
             }
+            if spotify(st) {
+                up_next(ui, a.cut_top(next_height(st, 1, NEXT) - 14.0), 1, NEXT);
+                a.cut_top(14.0);
+            }
             ui.text(tr("Music apps"), a.cut_top(20.0), 12.5, 400, c.dim);
             a.cut_top(4.0);
             let apps = music_apps(st);
@@ -180,6 +258,45 @@ pub fn draw(ui: &mut Ui, w: &What) {
                     ui.p.text(name, rect(r.x, r.y + 52.0, r.w, 18.0), Ui::style(11.5, 400, c.text, smooth_compose::Align::Center));
                     ui.spot(r, &app.name, 12.0, Act::App(app.id.clone()));
                 }
+            }
+        }
+        Island::Discord => {
+            use smooth_platform::discord::Cmd as Voice;
+            let d = st.discord.clone();
+            let Some(call) = d.call else { return };
+            title(ui, &mut a, &call.name, &call.server);
+            let foot = a.cut_bottom(40.0);
+            // Whoever does not fit is counted in the last row.
+            let shown = if call.people.len() > CALL { CALL - 1 } else { call.people.len() };
+            for p in &call.people[..shown] {
+                let mut r = a.cut_top(42.0);
+                ui.face(&p.face, &p.name, r.cut_left(32.0).center(30.0, 30.0), p.speaking);
+                r.cut_left(12.0);
+                let (s, col) = if p.speaking {
+                    ("Speaking", c.good)
+                } else if p.deaf {
+                    ("Deafened", c.bad)
+                } else if p.muted {
+                    ("Muted", c.bad)
+                } else {
+                    ("", c.dim)
+                };
+                ui.right(s, r.cut_right(70.0), 12.0, 400, col);
+                ui.text(&p.name, r, 13.5, if p.speaking { 600 } else { 400 }, c.text);
+            }
+            if shown < call.people.len() {
+                ui.text(&format!("{} more", call.people.len() - shown), a.cut_top(42.0), 12.5, 400, c.dim);
+            }
+            let silent = d.mute || d.deaf;
+            let keys = foot.columns(3, 8.0);
+            for (r, (glyph, label, on, cmd)) in keys.into_iter().zip([
+                (if silent { g::MIC_OFF } else { g::MIC }, if silent { "Unmute" } else { "Mute" }, silent, Voice::Mute),
+                (g::HEADPHONES, if d.deaf { "Undeafen" } else { "Deafen" }, d.deaf, Voice::Deafen),
+                (g::HANG_UP, "Leave", true, Voice::Leave),
+            ]) {
+                ui.p.fill(r, 14.0, if on { c.bad.alpha(0.2) } else { c.track });
+                ui.p.icon(glyph, r, 17.0, if on { c.bad } else { c.text });
+                ui.spot(r, label, 14.0, Act::Discord(cmd)).tip = Some(label.into());
             }
         }
         Island::Ai => limits(ui, a),

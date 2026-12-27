@@ -107,6 +107,7 @@ pub enum Island {
     ShowDesktop,
     Music,
     Gpu,
+    Discord,
 }
 
 impl Island {
@@ -126,6 +127,7 @@ impl Island {
         Island::ShowDesktop,
         Island::Music,
         Island::Gpu,
+        Island::Discord,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
@@ -146,6 +148,8 @@ pub struct Config {
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
+    pub discord: DiscordCfg,
+    pub spotify: SpotifyCfg,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -278,6 +282,34 @@ pub struct Alerts {
 pub struct Games {
     pub step_aside: bool,
     pub exes: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiscordCfg {
+    /// The application this program is to Discord. Not a secret.
+    pub app: String,
+}
+impl DiscordCfg {
+    /// Nothing unless it can be one: they are numbers.
+    pub fn id(&self) -> Option<String> {
+        let id = self.app.trim();
+        ((15..=25).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())).then(|| id.to_string())
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpotifyCfg {
+    /// The application this program is to Spotify. Not a secret.
+    pub app: String,
+}
+impl SpotifyCfg {
+    /// Nothing unless it can be one.
+    pub fn id(&self) -> Option<String> {
+        let id = self.app.trim();
+        (id.len() == 32 && id.bytes().all(|b| b.is_ascii_alphanumeric())).then(|| id.to_string())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -440,6 +472,8 @@ impl Config {
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
+            discord: section(&t, "discord"),
+            spotify: section(&t, "spotify"),
         };
         c.repair();
         c
@@ -493,6 +527,16 @@ mod tests {
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert!(saved.bar.middle_click_closes);
         assert!(!saved.bar.magnify);
+    }
+
+    #[test]
+    fn ids_are_told_from_secrets_and_slips() {
+        let d = |s: &str| DiscordCfg { app: s.into() }.id();
+        let s = |s: &str| SpotifyCfg { app: s.into() }.id();
+        assert_eq!(d(" 123456789012345678 ").as_deref(), Some("123456789012345678"));
+        assert_eq!([d(""), d("1234"), d("aB3-xY_9aB3-xY_9aB3-xY_9aB3-xY_9")], [None, None, None]);
+        assert_eq!(s(" 0123456789abcdef0123456789abcdef ").as_deref(), Some("0123456789abcdef0123456789abcdef"));
+        assert_eq!([s(""), s("0123456789abcdef"), s("0123456789abcdef0123456789abcde&")], [None, None, None]);
     }
 
     #[test]

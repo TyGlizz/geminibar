@@ -79,6 +79,8 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.tip = match i {
             Island::Ai if st.cfg.ai.detail == Detail::Rings => Some(s.detail.clone()),
             Island::ShowDesktop => Some(s.label.clone()),
+            Island::Discord if !s.detail.is_empty() && st.discord.call.is_none() => Some(s.detail.clone()),
+            Island::Discord if !st.discord.trouble.is_empty() => Some(st.discord.trouble.clone()),
             _ => None,
         };
     }
@@ -104,8 +106,17 @@ fn detail(st: &State, i: Island) -> String {
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
         Island::Gpu => s.gpu.as_ref().map_or(tr("No NVIDIA card found").to_string(), |g| format!("{} {}, {}°C", g.name, percent(g.load), g.temp)),
         Island::Music => st.track.as_ref().map_or(tr("Nothing playing").to_string(), |t| if t.artist.is_empty() { t.title.clone() } else { format!("{} – {}", t.title, t.artist) }),
+        Island::Discord => match (&st.discord.call, &st.discord.status) {
+            (Some(c), _) => format!("{}, {}", c.name, c.speakers().unwrap_or_else(|| people(c.people.len()))),
+            (_, smooth_platform::discord::Status::Ask(why)) => why.clone(),
+            _ => String::new(),
+        },
         _ => String::new(),
     }
+}
+/// How many are in a call.
+pub fn people(n: usize) -> String {
+    format!("{n} in call")
 }
 
 /// Islands that are one big button: what they are called and what they open.
@@ -143,6 +154,9 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Wallpaper => w("Wallpaper"),
         Island::Gpu => w("Graphics card"),
         Island::Music => w("Music"),
+        Island::Discord if st.cfg.discord.id().is_none() => Some(("Set up Discord".into(), Act::Open(What::Settings(Page::Connect)))),
+        Island::Discord if st.discord.call.is_none() => Some(("Connect Discord".into(), Act::Discord(smooth_platform::discord::Cmd::Connect))),
+        Island::Discord => Some(("Discord".into(), Act::Toggle(What::Widget(i)))),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Status | Island::Apps | Island::Tray => None,
     }
@@ -264,6 +278,60 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
     f.gap(5.0);
 }
 
+/// A call: who speaks, where, and the buttons for one's own voice. Between calls there is nothing to see.
+fn discord(f: &mut Flow, st: &State) {
+    use smooth_platform::discord::{Cmd, Status};
+    let (c, d) = (f.c, &st.discord);
+    let Some(call) = &d.call else {
+        let s = match d.status {
+            Status::Ask(_) => "Connect Discord",
+            Status::Asking => "Allow it in Discord",
+            _ if st.cfg.discord.id().is_none() => "Set up Discord",
+            _ => return,
+        };
+        f.gap(12.0);
+        f.icon(g::HEADPHONES, 15.0, c.dim);
+        f.gap(7.0);
+        f.text(s, 12.5, 600, c.text);
+        return f.gap(14.0);
+    };
+    let speaker = call.speaking().next();
+    let speakers = call.speakers();
+    f.x = 7.0;
+    f.add(28.0, |ui, r| match speaker {
+        Some(p) => ui.face(&p.face, &p.name, r.center(26.0, 26.0), true),
+        None => ui.face(&call.icon, &call.name, r.center(26.0, 26.0), false),
+    });
+    f.gap(9.0);
+    // As wide as the longest name in the call, so that the bar holds still whoever speaks.
+    let (top, below) = match &speakers {
+        Some(s) => (s.as_str(), call.name.clone()),
+        None => (call.name.as_str(), people(call.people.len())),
+    };
+    let wide = |s: &str, size, weight| f.sh.measure(s, size, weight, None).0;
+    let w = call.people.iter().map(|p| wide(&p.name, 12.5, 600)).fold(wide(&call.name, 12.5, 600), f32::max).ceil() + 2.0;
+    f.add(w.clamp(64.0, 130.0), |ui, r| {
+        ui.text(top, rect(r.x, r.cy() - 16.0, r.w, 17.0), 12.5, 600, c.text);
+        let failed = !d.trouble.is_empty();
+        ui.text(if failed { "Click failed" } else { &below }, rect(r.x, r.cy() + 1.0, r.w, 15.0), 11.0, 400, if failed { c.bad } else { c.dim });
+    });
+    f.gap(6.0);
+    let silent = d.mute || d.deaf;
+    for (on, glyph, label, cmd) in
+        [(silent, if silent { g::MIC_OFF } else { g::MIC }, if silent { "Unmute" } else { "Mute" }, Cmd::Mute), (d.deaf, g::HEADPHONES, if d.deaf { "Undeafen" } else { "Deafen" }, Cmd::Deafen)]
+    {
+        f.add(30.0, |ui, r| {
+            let r = r.center(28.0, 28.0);
+            if on {
+                ui.p.circle(r.cx(), r.cy(), 14.0, c.bad.alpha(0.22));
+            }
+            ui.p.icon(glyph, r, 15.0, if on { c.bad } else { c.text });
+            ui.spot(r, label, 14.0, Act::Discord(cmd)).tip = Some(if d.trouble.is_empty() { label.into() } else { d.trouble.clone() });
+        });
+    }
+    f.gap(7.0);
+}
+
 fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
@@ -271,6 +339,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Pill => return pill(f, st),
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
+        Island::Discord => return discord(f, st),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
         Island::Status => {
             f.gap(6.0);
