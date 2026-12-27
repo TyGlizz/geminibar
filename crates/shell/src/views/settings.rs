@@ -516,6 +516,7 @@ fn rows(l: &mut List, p: Page) {
                 (Stage::Rest, None) => l.button(&title, "", tr("Look for a new one"), Act::LookForUpdate),
             }
             l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
+            l.button("Report a problem", "Copies the version, your screens and the last crash, and opens GitHub", "Report", Act::Report);
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
             l.note(tr("Based on Smooth by fursonek: github.com/fursonek/smooth. Changed and rebuilt as GeminiBar."));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);

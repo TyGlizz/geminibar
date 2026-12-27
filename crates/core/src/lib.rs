@@ -16,6 +16,7 @@ pub mod looks;
 pub mod quickadd;
 pub mod release;
 pub mod removal;
+pub mod report;
 pub mod search;
 pub mod spotify;
 pub mod stash;

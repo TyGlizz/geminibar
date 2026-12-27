@@ -60,6 +60,8 @@ so try the build before the tag. To take a release back, delete it on GitHub and
 
 ## Reporting a problem
 
+*Settings → About → Report a problem* copies most of this and opens the right page. By hand:
+
 Say which build of Windows you have (`winver`), how many screens and at what scaling, and whether it also happens with `--try`. If GeminiBar ended by itself,
 add `%LOCALAPPDATA%\GeminiBar\crash.txt`.
 

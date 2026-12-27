@@ -135,6 +135,12 @@ pub fn short_path(p: &std::path::Path) -> String {
     }
 }
 
+/// The build of Windows, as `winver` has it.
+pub fn build() -> String {
+    const P: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+    let text = |n| reg_text(HKEY_LOCAL_MACHINE, P, n).unwrap_or_default();
+    format!("{} ({}.{})", text("DisplayVersion"), text("CurrentBuildNumber"), reg_u32(HKEY_LOCAL_MACHINE, P, "UBR").unwrap_or(0))
+}
 /// Whether decimals are written with a comma, as the region settings of Windows have it.
 pub fn decimal_comma() -> bool {
     reg_text(HKEY_CURRENT_USER, r"Control Panel\International", "sDecimal").is_some_and(|d| d == ",")

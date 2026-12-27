@@ -163,6 +163,16 @@ impl App {
                 Ok(p) => self.act(Act::Url(p.to_string_lossy().into_owned()), at),
                 Err(e) => self.say(tr("That did not work"), &e.to_string()),
             },
+            Act::Report => {
+                let screens: Vec<_> = util::monitors().iter().map(|m| format!("{} x {} at {}%", m.w, m.h, (m.scale * 100.0).round())).collect();
+                let crash = std::fs::read_to_string(crate::app::file("crash.txt")).ok();
+                let home = std::env::var("USERPROFILE").unwrap_or_default();
+                let text = smooth_core::report::text(env!("CARGO_PKG_VERSION"), &util::build(), &screens.join(", "), crash.as_deref(), &home);
+                if self.copy(&text) {
+                    self.act(Act::Url(format!("https://github.com/{}/issues/new", smooth_core::release::REPO)), at);
+                    self.say("Copied. Paste it into the page", "Nothing is sent until you do");
+                }
+            }
             Act::Install => {
                 self.save();
                 if let Err(e) = crate::install::move_in() {

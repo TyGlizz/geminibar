@@ -189,6 +189,8 @@ pub enum Act {
     BrowserPlay(usize),
     /// Put the extension where the browser can load it from.
     Extension,
+    /// Copy what is worth knowing about a problem, and open the page to write it on.
+    Report,
     /// Copy this program to the user's programs and go on from there.
     Install,
     /// Press the keys that were set in Discord: for the sound, or else for the microphone.
