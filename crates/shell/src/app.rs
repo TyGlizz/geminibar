@@ -1206,6 +1206,15 @@ impl App {
                 st.wallpapers = v;
                 self.dirty |= topic::WALL;
             }
+            Msg::Settings(Ok(path), None) => self.say("Settings saved", &path),
+            Msg::Settings(Err(e), _) => self.say(tr("That did not work"), &e),
+            Msg::Settings(Ok(path), Some(text)) => match self.st.cfg.restored(&text) {
+                Some(c) => {
+                    self.set(move |x| *x = c);
+                    self.say("Settings restored", &path);
+                }
+                None => self.say("These are no settings of GeminiBar", &path),
+            },
             Msg::ChosenIcon(id, path) => self.set(move |c| {
                 c.bar.icons.insert(id.clone(), path.clone());
             }),

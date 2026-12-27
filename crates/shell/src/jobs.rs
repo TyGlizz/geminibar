@@ -70,6 +70,8 @@ pub enum Msg {
     Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
     Wallpapers(Vec<String>),
     ChosenIcon(String, String),
+    /// The settings were written there, or what went wrong. With a text they were read instead.
+    Settings(Result<String, String>, Option<String>),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
 }
@@ -533,11 +535,34 @@ pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i
     });
 }
 
+/// Write the settings where the user wants them.
+pub fn save_settings(link: &Link, text: String) {
+    let link = link.clone();
+    thread("settings", move || {
+        if let Some(p) = crate::pick::file(crate::pick::Kind::Save) {
+            let done = smooth_core::store::write_atomic(p.as_ref(), text.as_bytes()).map(|_| p).map_err(|e| e.to_string());
+            link.send(Msg::Settings(done, None));
+        }
+    });
+}
+/// Read them from there.
+pub fn load_settings(link: &Link) {
+    let link = link.clone();
+    thread("settings", move || {
+        if let Some(p) = crate::pick::file(crate::pick::Kind::Open) {
+            // They are a few kilobytes. Whatever is much bigger is something else.
+            let small = std::fs::metadata(&p).is_ok_and(|m| m.len() < 1 << 20);
+            let text = if small { std::fs::read_to_string(&p).unwrap_or_default() } else { String::new() };
+            link.send(Msg::Settings(Ok(p), Some(text)));
+        }
+    });
+}
+
 /// Let the user choose a picture for an app.
 pub fn choose_icon(link: &Link, id: String) {
     let link = link.clone();
     thread("icon", move || {
-        if let Some(p) = crate::pick::file() {
+        if let Some(p) = crate::pick::file(crate::pick::Kind::Icon) {
             link.send(Msg::ChosenIcon(id, p));
         }
     });

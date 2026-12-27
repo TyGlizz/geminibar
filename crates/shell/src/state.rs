@@ -189,6 +189,9 @@ pub enum Act {
     BrowserPlay(usize),
     /// Put the extension where the browser can load it from.
     Extension,
+    /// Keep a copy of the settings in a file, or take them from one.
+    SaveSettings,
+    LoadSettings,
     /// Copy what is worth knowing about a problem, and open the page to write it on.
     Report,
     /// Copy this program to the user's programs and go on from there.

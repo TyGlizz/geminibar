@@ -231,6 +231,9 @@ fn rows(l: &mut List, p: Page) {
                     l.button(exe, "", tr("Remove"), Act::Set(Rc::new(move |c| c.games.exes.retain(|e| *e != gone))));
                 }
             }
+            l.section("Your settings");
+            l.button("Save a copy", "Without your name, town, calendars, IDs, sign-ins or clipboard", "Save", Act::SaveSettings);
+            l.button("Restore from a copy", "What a copy leaves out stays as it is", "Restore", Act::LoadSettings);
         }
         Page::Look => {
             l.section(tr("Glass"));

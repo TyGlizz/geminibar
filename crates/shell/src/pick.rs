@@ -12,14 +12,42 @@ use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-/// Blocks, so call it on its own thread.
-pub fn file() -> Option<String> {
+/// What to ask for.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Kind {
+    Icon,
+    Open,
+    Save,
+}
+const KINDS: [(&str, Kind); 3] = [("icon", Kind::Icon), ("open", Kind::Open), ("save", Kind::Save)];
+
+/// Blocks, so call it on its own thread. The dialogs of Windows bring much along that never leaves again, so a second copy
+/// of the program shows them, and takes all of it with it.
+pub fn file(kind: Kind) -> Option<String> {
+    let name = KINDS.iter().find(|k| k.1 == kind)?.0;
     unsafe {
-        CoUninitialize();
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL).ok()?;
-        let name = HSTRING::from(tr("Picture"));
-        d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: w!("*.png;*.ico;*.jpg;*.jpeg;*.webp;*.bmp") }]).ok()?;
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+    }
+    let out = std::process::Command::new(std::env::current_exe().ok()?).args(["--pick", name]).stdin(std::process::Stdio::null()).output().ok()?;
+    String::from_utf8(out.stdout).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+/// That second copy.
+pub fn show(name: &str) {
+    if let Some(p) = KINDS.iter().find(|k| k.0 == name).and_then(|k| dialog(k.1)) {
+        println!("{p}");
+    }
+}
+fn dialog(kind: Kind) -> Option<String> {
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().ok()?;
+        let d: IFileDialog = CoCreateInstance(if kind == Kind::Save { &FileSaveDialog } else { &FileOpenDialog }, None, CLSCTX_ALL).ok()?;
+        let (name, spec) = if kind == Kind::Icon { (tr("Picture"), w!("*.png;*.ico;*.jpg;*.jpeg;*.webp;*.bmp")) } else { ("GeminiBar settings", w!("*.toml")) };
+        let name = HSTRING::from(name);
+        d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: spec }]).ok()?;
+        if kind == Kind::Save {
+            d.SetFileName(w!("GeminiBar settings.toml")).ok()?;
+            d.SetDefaultExtension(w!("toml")).ok()?;
+        }
         d.Show(None).ok()?;
         d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok().map(smooth_platform::util::take)
     }

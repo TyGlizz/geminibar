@@ -51,6 +51,9 @@ fn main() {
     if first.starts_with("chrome-extension://") {
         std::process::exit(smooth_platform::browser::host(first));
     }
+    if first == "--pick" {
+        return pick::show(arg(1));
+    }
     let end = |r: windows::core::Result<()>| {
         if let Err(e) = r {
             install::failed(&e);

@@ -550,6 +550,25 @@ impl Config {
             it("AI limits from an address", "the addresses you add", "Claude, Codex and T3 Code are only read on this PC", own),
         ]
     }
+    /// The settings to keep in a safe place or to give to somebody: without what says who the user is or where, and
+    /// without addresses, which may be secret. Pinned apps and chosen pictures stay in, and their paths may name the folder of the user.
+    pub fn portable(&self) -> Config {
+        self.clone().with_own(&Config::default())
+    }
+    /// The settings out of such a file. What it leaves out stays as it is. `None` when it is something else.
+    pub fn restored(&self, text: &str) -> Option<Config> {
+        let t = text.parse::<toml::Table>().ok()?;
+        ["general", "look", "bar"].iter().all(|k| t.get(*k).is_some_and(|v| v.is_table())).then(|| Config::parse(text).with_own(self))
+    }
+    /// With what belongs to the user alone taken from `of`.
+    fn with_own(mut self, of: &Config) -> Config {
+        self.general.name = of.general.name.clone();
+        self.weather.town = of.weather.town.clone();
+        (self.feeds.calendars, self.feeds.github) = (of.feeds.calendars.clone(), of.feeds.github.clone());
+        (self.discord.app, self.spotify.app) = (of.discord.app.clone(), of.spotify.app.clone());
+        (self.ai.sources, self.ai.accounts) = (of.ai.sources.clone(), of.ai.accounts.clone());
+        self
+    }
     /// Does anything need the notifications of other programs? If not, nobody reads them.
     pub fn reads_notifications(&self) -> bool {
         self.home.notifications || self.alerts.in_pill || self.alerts.codes
@@ -582,9 +601,11 @@ impl Config {
         }
         Config::parse(&t)
     }
+    pub fn text(&self) -> std::io::Result<String> {
+        toml::to_string_pretty(self).map_err(std::io::Error::other)
+    }
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        let text = toml::to_string_pretty(self).map_err(std::io::Error::other)?;
-        crate::store::write_atomic(path, text.as_bytes())
+        crate::store::write_atomic(path, self.text()?.as_bytes())
     }
 }
 
@@ -646,6 +667,30 @@ mod tests {
         g.toggle("game.exe");
         g.toggle("");
         assert!(g.exes.is_empty());
+    }
+    #[test]
+    fn a_copy_of_the_settings_says_nothing_about_the_user() {
+        let mut c = Config::default();
+        c.weather.town = Some(Town { name: "Hometown".into(), region: "R".into(), lat: 1.5, lon: 2.5 });
+        c.feeds.calendars = vec!["https://secret.ics".into()];
+        c.feeds.github = "somebody".into();
+        c.general.name = "Lovelace".into();
+        c.discord.app = "123456789012345678".into();
+        c.spotify.app = "0123456789abcdef0123456789abcdef".into();
+        c.ai.sources = vec!["https://secret.json".into()];
+        c.ai.accounts.insert("me@example.com".into(), Seat::Bar);
+        c.bar.icon_size = 30.0;
+        let text = toml::to_string_pretty(&c.portable()).unwrap();
+        for s in ["Lovelace", "Hometown", "secret", "somebody", "12345678", "abcdef", "example.com"] {
+            assert!(!text.contains(s), "{s}");
+        }
+        // On the same PC nothing is lost, on another one nothing comes along.
+        assert_eq!(c.restored(&text), Some(c.clone()));
+        let other = Config::default().restored(&text).unwrap();
+        assert!(other.bar.icon_size == 30.0 && other.weather.town.is_none() && other.discord.app.is_empty());
+        for bad in ["", "hello", "[package]\nname = 'x'", "bar = 5"] {
+            assert_eq!(c.restored(bad), None, "{bad}");
+        }
     }
     #[test]
     fn ids_are_told_from_secrets_and_slips() {

@@ -163,6 +163,11 @@ impl App {
                 Ok(p) => self.act(Act::Url(p.to_string_lossy().into_owned()), at),
                 Err(e) => self.say(tr("That did not work"), &e.to_string()),
             },
+            Act::SaveSettings => match self.st.cfg.portable().text() {
+                Ok(t) => jobs::save_settings(&self.link, t),
+                Err(e) => self.say(tr("That did not work"), &e.to_string()),
+            },
+            Act::LoadSettings => jobs::load_settings(&self.link),
             Act::Report => {
                 let screens: Vec<_> = util::monitors().iter().map(|m| format!("{} x {} at {}%", m.w, m.h, (m.scale * 100.0).round())).collect();
                 let crash = std::fs::read_to_string(crate::app::file("crash.txt")).ok();
