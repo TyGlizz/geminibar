@@ -323,6 +323,14 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "menu-language" => What::Menu(Menu::Language),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
         "tip" => What::Tip("Visual Studio Code".into()),
+        "welcome-loose" | "welcome-loose4" | "settings-loose" => {
+            st.loose = true;
+            match name {
+                "welcome-loose" => What::Welcome(0),
+                "welcome-loose4" => What::Welcome(4),
+                _ => What::Settings(Page::General),
+            }
+        }
         "welcome-towns" => {
             st.cfg.weather.town = None;
             st.drafts.insert(Field::Town, TextBox::new("Springfield"));

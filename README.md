@@ -28,11 +28,12 @@ Windows knows are found by themselves. Add others under `[games] exes` in `confi
 You need Windows 11 on x64.
 
 1. Download `geminibar.exe` from the [latest release](https://github.com/TyGlizz/geminibar/releases/latest).
-2. Open your Downloads folder, right-click an empty spot and choose *Open in Terminal*.
-3. To try it next to the normal taskbar, type `.\geminibar.exe --try` and press Enter. Nothing is changed.
-4. To install it, type `.\geminibar.exe --install`. It then starts, and the first time it asks a few short questions
-   that make it yours. You can skip them.
-5. Turn on *Start with Windows* there, or later under *Settings → General*.
+2. Double-click it and choose *Install*, or *Just try it* to look around first. Installing copies the one file to your programs, without
+   admin rights.
+3. Answer a few short questions that make it yours, or skip them. *Start with Windows* is one of them.
+
+You can install it later under *Settings → General* too. To see it next to the normal taskbar without changing anything, right-click an
+empty spot in your Downloads folder, choose *Open in Terminal* and type `.\geminibar.exe --try`.
 
 **Windows warns about the file?** GeminiBar is not signed, because a certificate costs money every year. So your browser or Windows
 may say it is not commonly downloaded, or *Windows protected your PC*. If you got the file from the release page above, choose *Keep* in

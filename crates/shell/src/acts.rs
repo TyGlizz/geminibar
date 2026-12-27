@@ -163,6 +163,12 @@ impl App {
                 Ok(p) => self.act(Act::Url(p.to_string_lossy().into_owned()), at),
                 Err(e) => self.say(tr("That did not work"), &e.to_string()),
             },
+            Act::Install => {
+                self.save();
+                if let Err(e) = crate::install::move_in() {
+                    self.say(tr("That did not work"), &e.message());
+                }
+            }
             Act::DiscordKey(deaf) => {
                 if let Some(k) = self.st.cfg.discord.keys()[deaf as usize] {
                     smooth_platform::keys::tap(k);

@@ -14,7 +14,7 @@ use windows::core::{w, Error, HSTRING};
 use windows::Win32::Foundation::E_FAIL;
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
-use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+use windows::Win32::System::Threading::{CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, DETACHED_PROCESS};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 type Done = windows::core::Result<()>;
@@ -29,6 +29,16 @@ fn exe() -> PathBuf {
 }
 fn wrong(m: impl std::fmt::Display) -> Error {
     Error::new(E_FAIL, m.to_string())
+}
+
+/// Not from where it was installed to, but from Downloads for example. From there it should not start with Windows: the file
+/// may be gone tomorrow.
+pub fn loose() -> bool {
+    !exe().to_string_lossy().eq_ignore_ascii_case(&home().join("geminibar.exe").to_string_lossy())
+}
+/// Let a second copy do it: it ends this one, puts the file in its place and starts it there.
+pub fn move_in() -> Done {
+    Command::new(exe()).arg("--install").creation_flags(CREATE_NEW_PROCESS_GROUP.0 | DETACHED_PROCESS.0).spawn().map(drop).map_err(wrong)
 }
 
 pub fn autostart() -> bool {

@@ -29,6 +29,12 @@ pub fn draw(ui: &mut Ui, step: u8) {
         4 => windows(ui, a),
         _ => online(ui, a),
     }
+    if step == 0 && ui.st.loose {
+        // Whoever has only downloaded it decides first. The questions come after that, in the copy that stays.
+        ui.button(next, None, "Install", Kind::Primary, Act::Install);
+        ui.button(foot.cut_right(130.0).inset(6.0, 0.0), None, "Just try it", Kind::Normal, Act::Open(What::Welcome(1)));
+        return;
+    }
     if step < LAST {
         ui.button(next, None, tr("Continue"), Kind::Primary, Act::Open(What::Welcome(step + 1)));
     } else {
@@ -62,6 +68,10 @@ fn hello(ui: &mut Ui, mut a: Rect) {
         ui.text(t, r, 13.5, 400, c.text);
     }
     a.cut_top(18.0);
+    if ui.st.loose {
+        ui.para("Install copies this one file to your programs, so that it can start with Windows, and needs no admin rights. Or try it first: it stays as it is, and you can install it later under Settings, General.", a, 12.5, c.faint);
+        return;
+    }
     ui.para("A few short questions make it yours. Skip them and it follows Windows. You find them again under Settings, General.", a, 12.5, c.faint);
 }
 
@@ -179,14 +189,20 @@ fn windows(ui: &mut Ui, mut a: Rect) {
         }),
         (tr("Start with Windows"), tr("Be there right after signing in"), st.autostart, Act::Autostart(!st.autostart)),
     ];
-    for (t, s, on, act) in rows {
+    for (n, (t, s, on, act)) in rows.into_iter().enumerate() {
         let r = a.cut_top(64.0).inset(0.0, 4.0);
         ui.card(r);
         let pad = 16.0;
         let q = r.inset(pad, 0.0);
         ui.text(t, rect(q.x, q.y + 9.0, q.w - 60.0, 20.0), 13.5, 600, c.text);
+        let s = if n == 2 && st.loose { "Needs the file to stay, so install it first" } else { s };
         ui.text(s, rect(q.x, q.y + 29.0, q.w - 60.0, 18.0), 12.0, 400, c.dim);
-        ui.toggle(r, pad, 16.0, on, t, act);
+        if n == 2 && st.loose {
+            let q = rect(r.right() - pad - 96.0, r.cy() - 16.0, 96.0, 32.0);
+            ui.button(q, None, "Install", Kind::Normal, Act::Install).detail = t.into();
+        } else {
+            ui.toggle(r, pad, 16.0, on, t, act);
+        }
     }
 }
 

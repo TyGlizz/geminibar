@@ -189,6 +189,8 @@ pub enum Act {
     BrowserPlay(usize),
     /// Put the extension where the browser can load it from.
     Extension,
+    /// Copy this program to the user's programs and go on from there.
+    Install,
     /// Press the keys that were set in Discord: for the sound, or else for the microphone.
     DiscordKey(bool),
     Timer(i64),
@@ -454,6 +456,8 @@ pub struct State {
     pub main: isize,
     pub claude_ready: bool,
     pub autostart: bool,
+    /// It does not run from the user's programs.
+    pub loose: bool,
 }
 
 impl State {
@@ -537,6 +541,7 @@ impl State {
             main: 0,
             claude_ready: false,
             autostart: false,
+            loose: false,
         }
     }
     pub fn today(&self) -> Date {
