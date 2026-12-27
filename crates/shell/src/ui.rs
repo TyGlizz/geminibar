@@ -48,6 +48,7 @@ pub mod g {
     pub const PASTE: char = '\u{E77F}';
     pub const CAMERA: char = '\u{E722}';
     pub const MIC: char = '\u{E720}';
+    pub const GAME: char = '\u{E7FC}';
     pub const MIC_OFF: char = '\u{EC54}';
     pub const HANG_UP: char = '\u{E778}';
     pub const SUN: char = '\u{E706}';

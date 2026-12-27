@@ -441,6 +441,22 @@ impl Default for Alerts {
         Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
     }
 }
+impl Games {
+    /// Whether the user has called this program a game, by its path or only its file.
+    pub fn has(&self, exe: &str) -> bool {
+        let file = |s: &str| s.rsplit('\\').next().unwrap_or(s).to_lowercase();
+        self.exes.iter().any(|e| file(e) == file(exe))
+    }
+    /// Call it one, or take that back.
+    pub fn toggle(&mut self, exe: &str) {
+        let file = exe.rsplit('\\').next().unwrap_or(exe).to_string();
+        if self.has(&file) {
+            self.exes.retain(|e| !e.rsplit('\\').next().unwrap_or(e).eq_ignore_ascii_case(&file));
+        } else if !file.is_empty() {
+            self.exes.push(file);
+        }
+    }
+}
 impl Default for Games {
     fn default() -> Self {
         Self { step_aside: true, exes: vec![] }
@@ -621,6 +637,16 @@ mod tests {
         assert_eq!(d.keys(), [None, None]);
     }
 
+    #[test]
+    fn a_program_becomes_a_game_and_back() {
+        let mut g = Games::default();
+        g.toggle(r"C:\Games\Some Game\Game.exe");
+        assert_eq!(g.exes, ["Game.exe"]);
+        assert!(g.has(r"d:\elsewhere\game.EXE") && !g.has(r"C:\x\minigame.exe") && !g.has(""));
+        g.toggle("game.exe");
+        g.toggle("");
+        assert!(g.exes.is_empty());
+    }
     #[test]
     fn ids_are_told_from_secrets_and_slips() {
         let d = |s: &str| DiscordCfg { app: s.into(), ..Default::default() }.id();

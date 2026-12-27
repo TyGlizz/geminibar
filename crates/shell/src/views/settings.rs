@@ -223,6 +223,14 @@ fn rows(l: &mut List, p: Page) {
             }
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
             l.toggle(tr("Step aside for games"), tr("Hides the bar in full-screen games. Win and Alt+Tab follow your shortcut settings"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
+            if cfg.games.step_aside {
+                l.section("Your games");
+                l.note("Steam games and those Windows knows are found by themselves. For any other, right-click it on the bar and choose Treat as a game.");
+                for exe in &cfg.games.exes {
+                    let gone = exe.clone();
+                    l.button(exe, "", tr("Remove"), Act::Set(Rc::new(move |c| c.games.exes.retain(|e| *e != gone))));
+                }
+            }
         }
         Page::Look => {
             l.section(tr("Glass"));

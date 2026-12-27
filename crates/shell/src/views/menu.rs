@@ -56,6 +56,12 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.push(if t.is_some_and(|t| t.pinned) { i(g::UNPIN, tr("Unpin from the bar"), Act::Unpin(id.clone())) } else { i(g::PIN, tr("Pin to the bar"), Act::Pin(id.clone())) });
             v.push(if st.cfg.bar.icons.contains_key(id) { i(g::RESTART, tr("Original icon"), Act::ResetIcon(id.clone())) } else { i(g::PICTURE, tr("Change icon…"), Act::ChooseIcon(id.clone())) });
             v.push(i(g::HIDE, tr("Hide from the bar"), Act::HideApp(id.clone())));
+            // Those of Steam are known already, and Explorer is also the desktop.
+            if let Some(exe) = st.program(id).filter(|_| !game && !id.eq_ignore_ascii_case(smooth_core::tasks::EXPLORER)) {
+                let on = st.cfg.games.has(&exe);
+                let act = Act::Set(std::rc::Rc::new(move |c: &mut smooth_core::config::Config| c.games.toggle(&exe)));
+                v.push(i(if on { g::CHECK } else { g::GAME }, "Treat as a game", act));
+            }
             if open {
                 v.push(None);
                 v.push(i(g::CLOSE, if windows > 1 { tr("Close all windows") } else { tr("Close") }, Act::CloseApp(id.clone())));

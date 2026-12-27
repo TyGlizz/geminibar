@@ -597,6 +597,12 @@ impl State {
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)
     }
+    /// The program behind an app, if it is a file: from one of its windows, or else from where it is installed.
+    pub fn program(&self, id: &str) -> Option<String> {
+        let open = self.wins.iter().find(|w| self.owner.get(&w.hwnd).is_some_and(|o| o == id)).map(|w| w.exe.clone());
+        let known = || self.app(id).map(|a| a.target.clone()).or_else(|| Some(id.to_string()));
+        open.filter(|e| !e.is_empty()).or_else(known).filter(|e| e.to_lowercase().ends_with(".exe"))
+    }
     /// Whether the bar of a screen leaves out what is on the others.
     fn own_only(&self, monitor: isize) -> bool {
         let b = &self.cfg.bar;
