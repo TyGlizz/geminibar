@@ -80,10 +80,6 @@ impl Shared {
         self.formats.borrow_mut().clear();
         self.widths.borrow_mut().clear();
     }
-    /// Let go of the measures of texts, which are quickly taken again.
-    pub fn forget(&self) {
-        *self.widths.borrow_mut() = Default::default();
-    }
     /// Texts that were drawn since the last call and had to be cut. Nothing is collected before the first one.
     pub fn cut(&self) -> Vec<String> {
         self.cut.replace(Some(Default::default())).into_iter().flatten().collect()
