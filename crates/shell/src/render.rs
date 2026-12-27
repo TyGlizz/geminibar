@@ -156,7 +156,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Windows(id.into())
         }
         "carried" => What::Carried(61),
-        "music-next" | "music-ask" | "music-new" | "home-next" | "home-month" => {
+        "music-next" | "music-ask" | "home-next" | "home-month" => {
             use smooth_core::spotify::Song;
             let s = |title: &str, by: &str| Song { title: title.into(), by: by.into(), cover: String::new() };
             if let Some(t) = &mut st.track {
@@ -169,14 +169,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 s("Glass Garden", "Hollow Pines"),
                 s("Second Sun", "Ivo"),
                 s("Tidewater", "June and the Owls"),
-                s("Not shown", "Nobody"),
+                s("A turn of the wheel away", "Nobody"),
             ];
-            st.spotify = os::spotify::Spotify { status: os::spotify::Status::On, next };
+            st.spotify = os::spotify::Spotify { status: os::spotify::Status::On, next, now: String::new() };
             if name == "music-ask" {
-                st.spotify = os::spotify::Spotify { status: os::spotify::Status::Ask(String::new()), next: vec![] };
-            }
-            if name == "music-new" {
-                st.spotify = Default::default();
+                st.spotify = os::spotify::Spotify { status: os::spotify::Status::Ask(String::new()), ..Default::default() };
             }
             if name.starts_with("home") {
                 if let Some(a) = st.apps.first().cloned() {
@@ -189,13 +186,38 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Widget(Island::Music)
         }
         // What somebody sees who has just started it for the first time.
-        "new" => {
+        "new" | "music-new" | "music-none" | "music-apple" | "music-web" | "music-wait" | "music-page" | "music-tube" | "music-single" | "home-new" | "home-none" | "home-tube" => {
             let look = os::util::SystemLook { dark: st.pal.dark, transparency: true, animations: true, h24: false, language: "en", accent: None };
             let mut new = State::new(Config::default(), look);
             (new.apps, new.tasks, new.now, new.day) = (std::mem::take(&mut st.apps), std::mem::take(&mut st.tasks), st.now, st.day);
             new.pal = st.pal;
+            // Whatever plays is told by Windows. There is no id and no sign-in here.
+            if !name.ends_with("-none") && name != "new" {
+                (new.track, new.cover) = (st.track.take(), st.cover.take());
+            }
+            if let (Some(t), Some(a)) = (&mut new.track, new.apps.first().cloned()) {
+                let app = |id: &str, n: &str| os::apps::App { id: id.into(), name: n.into(), ..a.clone() };
+                new.apps.extend([app("Spotify.exe", "Spotify"), app("Apple Music.exe", "Apple Music"), app("Brave", "Brave")]);
+                t.app = match name {
+                    "music-new" | "home-new" => "Spotify.exe",
+                    "music-apple" => "Apple Music.exe",
+                    _ => "Brave",
+                }
+                .into();
+                new.cfg.browser.queue = !matches!(name, "music-new" | "music-web" | "home-new");
+                new.browser.on = matches!(name, "music-page" | "music-tube" | "music-single" | "home-tube");
+                if name.ends_with("-tube") || name == "music-single" {
+                    let s = |n: usize| [format!("Song number {n} with a rather long name (Official Video)"), "Somebody".into()];
+                    let m = serde_json::json!({ "now": t.title, "guess": name == "music-single", "songs": (1..=24).map(s).collect::<Vec<_>>() });
+                    new.browser.queue = smooth_core::upnext::read(&m.to_string());
+                }
+            }
             *st = new;
-            return Some(vec![]);
+            match name {
+                "new" => return Some(vec![]),
+                _ if name.starts_with("home") => What::Home,
+                _ => What::Widget(Island::Music),
+            }
         }
         "connect-ready" | "connect-no" | "connect-on" | "connect-spotify" => {
             (st.cfg.discord.app, st.cfg.spotify.app) = ("123456789012345678".into(), "0123456789abcdef0123456789abcdef".into());
@@ -212,15 +234,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 "connect-spotify" => (os::discord::Status::On, os::spotify::Status::Off),
                 _ => (os::discord::Status::Ask(why.into()), os::spotify::Status::Ask(String::new())),
             };
-            What::Settings(Page::Connect)
+            What::Settings(if name == "connect-spotify" { Page::Music } else { Page::Discord })
         }
-        "discord" | "discord-new" | "discord-no" | "discord-quiet" | "discord-ask" | "discord-panel" => {
+        "discord" | "discord-new" | "discord-no" | "discord-quiet" | "discord-ask" | "discord-keys" | "discord-panel" | "discord-crowd" => {
             use smooth_core::discord::{Call, Person};
             let p = |name: &str, speaking, muted| Person { name: name.into(), speaking, muted, ..Default::default() };
             st.cfg.bar.order.retain(|i| !matches!(i, Island::Wallpaper | Island::Github | Island::Disk));
             st.cfg.bar.order.insert(0, Island::Discord);
             let loud = name != "discord-quiet";
-            let people = vec![p("Jay", loud, false), p("Mia", false, false), p("Kay", false, true), p("Ada", false, false)];
+            let mut people = vec![p("Jay", loud, false), p("Mia", false, false), p("Kay", false, true), p("Ada", false, false)];
+            if name == "discord-crowd" {
+                people.extend((1..=20).map(|n| p(&format!("Guest {n}"), n == 2, n % 3 == 0)));
+            }
             let call = Call { id: "1".into(), name: "Zombieville".into(), server: "Lighthouse".into(), icon: String::new(), people };
             st.discord = os::discord::Discord {
                 status: os::discord::Status::On,
@@ -232,12 +257,15 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             if name == "discord-ask" {
                 st.discord = os::discord::Discord { status: os::discord::Status::Ask(String::new()), ..Default::default() };
             }
-            if name == "discord-new" {
+            if name == "discord-keys" {
+                st.discord = Default::default();
+                (st.cfg.discord.mute_key, st.cfg.discord.deafen_key) = ("Ctrl+Shift+F9".into(), "Ctrl+Shift+F10".into());
+            } else if name == "discord-new" {
                 st.discord = Default::default();
             } else {
                 st.cfg.discord.app = "123456789012345678".into();
             }
-            if name != "discord-panel" {
+            if !matches!(name, "discord-panel" | "discord-crowd") {
                 return Some(vec![]);
             }
             What::Widget(Island::Discord)
@@ -295,9 +323,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "menu-language" => What::Menu(Menu::Language),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
         "tip" => What::Tip("Visual Studio Code".into()),
-        "welcome0" => What::Welcome(0),
-        "welcome1" => What::Welcome(1),
-        "welcome2" => What::Welcome(2),
+        "welcome-towns" => {
+            st.cfg.weather.town = None;
+            st.drafts.insert(Field::Town, TextBox::new("Springfield"));
+            st.towns = ["Missouri", "Illinois", "Massachusetts", "Ohio"].map(|r| Town { name: "Springfield".into(), region: format!("{r}, United States"), lat: 0.0, lon: 0.0 }).into();
+            What::Welcome(2)
+        }
+        _ if name.strip_prefix("welcome").is_some_and(|n| n.parse::<u8>().is_ok()) => What::Welcome(name[7..].parse().ok()?),
         _ => match name.split_once('-') {
             Some(("settings", p)) => What::Settings(page(p)?),
             Some(("widget", i)) => What::Widget(island(i)?),

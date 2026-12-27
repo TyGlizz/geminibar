@@ -19,6 +19,12 @@ pub fn queue(body: &str) -> Option<Vec<Song>> {
     Some(if same { songs.into_iter().take(1).collect() } else { songs })
 }
 
+/// What it plays now, by name.
+pub fn now(body: &str) -> String {
+    let v: Value = serde_json::from_str(body).unwrap_or_default();
+    v["currently_playing"]["name"].as_str().unwrap_or_default().into()
+}
+
 fn song(v: &Value) -> Option<Song> {
     let title = v["name"].as_str().filter(|t| !t.is_empty())?.to_string();
     let episode = v["type"] == "episode";
@@ -73,6 +79,7 @@ mod tests {
         assert_eq!(queue(r#"{"queue":[]}"#), Some(vec![]));
         assert_eq!(queue("{}"), None);
         assert_eq!(queue("<html>"), None);
+        assert_eq!([now(&json!({ "currently_playing": track("One") }).to_string()), now("{}"), now("<html>")], ["One", "", ""]);
     }
     #[test]
     fn only_our_own_answer_counts() {

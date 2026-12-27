@@ -47,6 +47,10 @@ fn main() {
         // A program without a console can still write to the one it was started from.
         let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
     }
+    // A browser starts this to talk to its extension. It needs nothing of what follows.
+    if first.starts_with("chrome-extension://") {
+        std::process::exit(smooth_platform::browser::host(first));
+    }
     let end = |r: windows::core::Result<()>| {
         if let Err(e) = r {
             install::failed(&e);

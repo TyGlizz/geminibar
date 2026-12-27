@@ -1,4 +1,5 @@
 //! Settings. One TOML file; anything missing or wrong falls back to its default.
+use crate::chord::Chord;
 use crate::color::Color;
 use crate::feeds::Town;
 use serde::{Deserialize, Serialize};
@@ -150,6 +151,7 @@ pub struct Config {
     pub ai: Ai,
     pub discord: DiscordCfg,
     pub spotify: SpotifyCfg,
+    pub browser: BrowserCfg,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -284,13 +286,36 @@ pub struct Games {
     pub exes: Vec<String>,
 }
 
+/// Something that may go online, whom it asks, and whether it does.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Online {
+    pub name: &'static str,
+    pub hosts: &'static str,
+    pub what: &'static str,
+    pub on: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BrowserCfg {
+    /// Listen to our extension, which tells what a page is going to play next.
+    pub queue: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DiscordCfg {
     /// The application this program is to Discord. Not a secret.
     pub app: String,
+    /// Without one: the keys that were set in Discord for the microphone and the sound, such as `Ctrl+Shift+F9`.
+    pub mute_key: String,
+    pub deafen_key: String,
 }
 impl DiscordCfg {
+    /// The keys for the microphone and the sound. Whoever has signed in does not need them.
+    pub fn keys(&self) -> [Option<Chord>; 2] {
+        [&self.mute_key, &self.deafen_key].map(|k| Chord::parse(k).filter(|_| self.id().is_none()))
+    }
     /// Nothing unless it can be one: they are numbers.
     pub fn id(&self) -> Option<String> {
         let id = self.app.trim();
@@ -474,9 +499,40 @@ impl Config {
             ai: section(&t, "ai"),
             discord: section(&t, "discord"),
             spotify: section(&t, "spotify"),
+            browser: section(&t, "browser"),
         };
         c.repair();
         c
+    }
+    /// The first time: units and week as in Windows. `None` for what it does not say.
+    pub fn suit(&mut self, metric: Option<bool>, monday: Option<bool>) {
+        if let Some(m) = metric {
+            self.weather.units = if m { Units::Celsius } else { Units::Fahrenheit };
+        }
+        self.general.week_starts_monday = monday.unwrap_or(self.general.week_starts_monday);
+    }
+    /// Who to be to Discord, if its island is on the bar.
+    pub fn discord_app(&self) -> Option<String> {
+        self.discord.id().filter(|_| self.bar.order.contains(&Island::Discord))
+    }
+    /// Who to be to Spotify, if music is on the bar or in the home panel.
+    pub fn spotify_app(&self) -> Option<String> {
+        self.spotify.id().filter(|_| self.home.media || self.bar.order.contains(&Island::Music))
+    }
+    /// Everything this program ever asks on the internet, for the first run and the page about privacy.
+    /// Whatever is added to `web` belongs here too.
+    pub fn online(&self) -> [Online; 7] {
+        let it = |name, hosts, what, on| Online { name, hosts, what, on };
+        let own = self.ai.sources.iter().any(|s| s.starts_with("https://"));
+        [
+            it("New versions", "api.github.com, github.com, githubusercontent.com", "Asks a few times a day if there is a newer version", self.general.updates),
+            it("Weather", "api.open-meteo.com, geocoding-api.open-meteo.com", "Sends the place you search for, then where it is", self.weather.town.is_some()),
+            it("Discord calls", "discord.com, cdn.discordapp.com", "Signs in with your own ID, loads people's pictures", self.discord_app().is_some()),
+            it("Spotify: what plays next", "accounts.spotify.com, api.spotify.com, i.scdn.co", "Signs in with your own ID, asks for the queue", self.spotify_app().is_some()),
+            it("Calendars", "the addresses you add", "Fetches them every half hour", !self.feeds.calendars.is_empty()),
+            it("GitHub activity", "github.com", "Fetches the public page of the user you name", !self.feeds.github.is_empty()),
+            it("AI limits from an address", "the addresses you add", "Claude, Codex and T3 Code are only read on this PC", own),
+        ]
     }
     /// Does anything need the notifications of other programs? If not, nobody reads them.
     pub fn reads_notifications(&self) -> bool {
@@ -530,8 +586,44 @@ mod tests {
     }
 
     #[test]
+    fn nothing_goes_online_by_itself() {
+        let mut c = Config::default();
+        assert!(c.online().iter().all(|o| !o.on) && !c.browser.queue, "a fresh copy keeps to itself");
+        // An id alone is not enough: it has to be shown somewhere.
+        c.discord.app = "123456789012345678".into();
+        assert!(!c.online()[2].on);
+        c.bar.order.push(Island::Discord);
+        c.general.updates = true;
+        c.weather.town = Some(Town { name: "A".into(), region: String::new(), lat: 0.0, lon: 0.0 });
+        c.spotify.app = "0123456789abcdef0123456789abcdef".into();
+        c.feeds.calendars = vec!["https://a.b/c.ics".into()];
+        c.feeds.github = "ada".into();
+        c.ai.sources = vec!["C:\\limits.json".into()];
+        assert_eq!(c.online().map(|o| o.on), [true, true, true, true, true, true, false], "a file is not online");
+        c.ai.sources.push("https://a.b/limits.json".into());
+        assert!(c.online()[6].on);
+    }
+    #[test]
+    fn the_first_run_follows_windows() {
+        let mut c = Config::default();
+        c.suit(None, None);
+        assert_eq!(c, Config::default());
+        c.suit(Some(true), Some(true));
+        assert!(c.weather.units == Units::Celsius && c.general.week_starts_monday);
+        c.suit(Some(false), Some(false));
+        assert!(c.weather.units == Units::Fahrenheit && !c.general.week_starts_monday);
+    }
+    #[test]
+    fn keys_are_for_those_without_an_id() {
+        let mut d = DiscordCfg { mute_key: "ctrl + shift + f9".into(), deafen_key: "nonsense".into(), ..Default::default() };
+        assert_eq!(d.keys().map(|k| k.map(|k| k.to_string())), [Some("Ctrl+Shift+F9".into()), None]);
+        d.app = "123456789012345678".into();
+        assert_eq!(d.keys(), [None, None]);
+    }
+
+    #[test]
     fn ids_are_told_from_secrets_and_slips() {
-        let d = |s: &str| DiscordCfg { app: s.into() }.id();
+        let d = |s: &str| DiscordCfg { app: s.into(), ..Default::default() }.id();
         let s = |s: &str| SpotifyCfg { app: s.into() }.id();
         assert_eq!(d(" 123456789012345678 ").as_deref(), Some("123456789012345678"));
         assert_eq!([d(""), d("1234"), d("aB3-xY_9aB3-xY_9aB3-xY_9aB3-xY_9")], [None, None, None]);

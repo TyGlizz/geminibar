@@ -1,18 +1,16 @@
 //! The call that the Discord app on this computer is in. Discord tells about every change by itself, so
 //! between them this thread sleeps. Without the island nothing is opened at all.
+use crate::pipe::{Got, Pipe, Signal};
 use crate::{util, web, Post};
-use smooth_core::discord::{Call, Event, Frames, Session, Token, Voice};
+use smooth_core::discord::{Call, Event, Session, Token, Voice};
 use smooth_core::search::encode;
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Security::Cryptography::*;
-use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::Threading::*;
-use windows::Win32::System::IO::*;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Cmd {
@@ -47,21 +45,6 @@ pub struct Discord {
     pub trouble: String,
 }
 
-struct Signal(HANDLE);
-// An event may be set from any thread.
-unsafe impl Send for Signal {}
-unsafe impl Sync for Signal {}
-impl Signal {
-    fn new() -> Result<Signal> {
-        unsafe { CreateEventW(None, false, false, None) }.map(Signal)
-    }
-}
-impl Drop for Signal {
-    fn drop(&mut self) {
-        let _ = unsafe { CloseHandle(self.0) };
-    }
-}
-
 /// Sends commands, and wakes the thread for them.
 #[derive(Clone)]
 pub struct Remote(Option<(Sender<Cmd>, Arc<Signal>)>);
@@ -88,101 +71,6 @@ const AGAIN: u32 = 15_000;
 const ANSWER: Duration = Duration::from_secs(3);
 /// After it hung up on us.
 const LATER: u32 = 60_000;
-
-struct Pipe {
-    h: HANDLE,
-    ready: Signal,
-    sent: Signal,
-    // Windows writes into these while a read is under way, so they must not move.
-    o: Box<OVERLAPPED>,
-    buf: Box<[u8; 16384]>,
-    reading: bool,
-    frames: Frames,
-}
-enum Got {
-    Frame(u32, String),
-    Woken,
-    /// Nothing at all for as long as was asked.
-    Quiet,
-}
-impl Pipe {
-    fn open() -> Option<Pipe> {
-        // Discord takes the first free number; its test versions take the next ones.
-        (0..10).find_map(|n| unsafe {
-            let name = HSTRING::from(format!(r"\\.\pipe\discord-ipc-{n}"));
-            let h = CreateFileW(&name, GENERIC_READ.0 | GENERIC_WRITE.0, FILE_SHARE_NONE, None, OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, None).ok()?;
-            let (Ok(ready), Ok(sent)) = (Signal::new(), Signal::new()) else {
-                let _ = CloseHandle(h);
-                return None;
-            };
-            Some(Pipe { h, ready, sent, o: Default::default(), buf: Box::new([0; 16384]), reading: false, frames: Frames::default() })
-        })
-    }
-    fn write(&mut self, kind: u32, s: &str) -> Result<()> {
-        let b = Frames::pack(kind, s);
-        unsafe {
-            let mut o = OVERLAPPED { hEvent: self.sent.0, ..Default::default() };
-            if let Err(e) = WriteFile(self.h, Some(&b), None, Some(&mut o)) {
-                if e.code() != ERROR_IO_PENDING.to_hresult() {
-                    return Err(e);
-                }
-            }
-            // Never leave while Windows may still use `o` and `b`.
-            if WaitForSingleObject(self.sent.0, 3000) != WAIT_OBJECT_0 {
-                let _ = CancelIoEx(self.h, Some(&o));
-            }
-            let mut n = 0;
-            GetOverlappedResult(self.h, &o, &mut n, true)
-        }
-    }
-    /// The next message, or a command that came in the meantime.
-    fn next(&mut self, wake: &Signal, ms: u32) -> Result<Got> {
-        loop {
-            match self.frames.take() {
-                Ok(Some((k, s))) => return Ok(Got::Frame(k, s)),
-                Ok(None) => {}
-                Err(_) => return Err(E_FAIL.into()),
-            }
-            unsafe {
-                if !self.reading {
-                    *self.o = OVERLAPPED { hEvent: self.ready.0, ..Default::default() };
-                    if let Err(e) = ReadFile(self.h, Some(&mut self.buf[..]), None, Some(&mut *self.o)) {
-                        if e.code() != ERROR_IO_PENDING.to_hresult() {
-                            return Err(e);
-                        }
-                    }
-                    self.reading = true;
-                }
-                match WaitForMultipleObjects(&[self.ready.0, wake.0], false, ms) {
-                    WAIT_TIMEOUT => return Ok(Got::Quiet),
-                    WAIT_OBJECT_0 => {
-                        let mut n = 0;
-                        self.reading = false;
-                        GetOverlappedResult(self.h, &*self.o, &mut n, true)?;
-                        if n == 0 {
-                            return Err(E_FAIL.into());
-                        }
-                        self.frames.push(&self.buf[..n as usize]);
-                    }
-                    WAIT_FAILED => return Err(Error::from_thread()),
-                    _ => return Ok(Got::Woken),
-                }
-            }
-        }
-    }
-}
-impl Drop for Pipe {
-    fn drop(&mut self) {
-        unsafe {
-            if self.reading {
-                let mut n = 0;
-                let _ = CancelIoEx(self.h, Some(&*self.o));
-                let _ = GetOverlappedResult(self.h, &*self.o, &mut n, true);
-            }
-            let _ = CloseHandle(self.h);
-        }
-    }
-}
 
 struct Worker {
     rx: Receiver<Cmd>,
@@ -215,7 +103,8 @@ impl Worker {
                 self.rest(INFINITE);
                 continue;
             };
-            let Some(pipe) = Pipe::open() else {
+            // Discord takes the first free number; its test versions take the next ones.
+            let Some(pipe) = (0..10).find_map(|n| Pipe::open(&format!(r"\\.\pipe\discord-ipc-{n}"))) else {
                 self.tell(Status::Off, &Session::default());
                 self.rest(AGAIN);
                 continue;

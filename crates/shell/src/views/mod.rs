@@ -104,8 +104,9 @@ pub fn topics(w: &What) -> u32 {
         What::Carried(_) => APPS | ICONS,
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
-        What::Settings(Page::Connect) => VIEW | EDIT | ICONS | UPDATE | DISCORD | SPOTIFY,
-        What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS | UPDATE,
+        What::Settings(Page::Music | Page::Discord) => VIEW | EDIT | ICONS | UPDATE | DISCORD | SPOTIFY,
+        What::Settings(_) => VIEW | EDIT | ICONS | UPDATE,
+        What::Welcome(_) => VIEW | EDIT | ICONS | APPS,
     }
 }
 
@@ -178,7 +179,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Menu(m) => menu::size(st, sh, ctx, m),
         What::Tip(t) => (sh.measure(t, 12.5, 400, None).0.min(420.0).ceil() + 22.0 + if swatch(t).is_some() { 22.0 } else { 0.0 }, 30.0),
         What::Settings(_) => (settings::W.min(ctx.w - 24.0), settings::H.min(ctx.h - 90.0)),
-        What::Welcome(_) => welcome::SIZE,
+        What::Welcome(_) => (welcome::SIZE.0.min(ctx.w - 24.0), welcome::SIZE.1.min(ctx.h - 60.0)),
     }
 }
 

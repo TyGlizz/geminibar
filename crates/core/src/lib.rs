@@ -2,6 +2,7 @@
 pub mod agents;
 pub mod bubble;
 pub mod calc;
+pub mod chord;
 pub mod codes;
 pub mod config;
 pub mod date;
@@ -22,6 +23,7 @@ pub mod store;
 pub mod tasks;
 pub mod toast;
 pub mod tray_menu;
+pub mod upnext;
 pub mod usage;
 
 pub use smooth_shapes::{color, geom, rect, Rect};

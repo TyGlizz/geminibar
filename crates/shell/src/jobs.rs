@@ -27,6 +27,7 @@ pub enum Msg {
     Players(Vec<os::media::Player>),
     Discord(os::discord::Discord),
     Spotify(os::spotify::Spotify),
+    Browser(os::browser::Browser),
     Levels([f32; os::audio::BANDS]),
     Sound(os::audio::Sound),
     Net(os::net::Net),

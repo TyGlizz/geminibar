@@ -3,6 +3,23 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.8.0
+
+### New
+
+- The first start makes GeminiBar yours: your name, colours, units, weather, what goes on the bar, and what may go online. Every step
+  can be skipped, and then it follows Windows. Open it again under Settings > General.
+- "Up next" also works for YouTube, YouTube Music and Apple Music in Chrome, Brave and Edge, with a small extension that comes with
+  GeminiBar. Click a song to go to it. Turn it on under Settings > Music.
+- Mute and deafen buttons for Discord without an ID: they press the keys you have set in Discord. See Settings > Discord.
+- Settings > Privacy lists everything GeminiBar can ask on the internet, whom it asks, and whether it is on.
+
+### Better
+
+- A fresh copy asks nothing on the internet until you turn something on.
+- The music player works for every app by itself. Where nobody tells what comes next, one line says why.
+- All the songs that come next and everybody in a call can be reached with the mouse wheel. Nothing ends at a fixed number.
+
 ## 0.7.0
 
 ### New

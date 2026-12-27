@@ -28,7 +28,8 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
         Page::Ai => (g::BOLT, tr("AI limits")),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
-        Page::Connect => (g::HEADPHONES, "Discord and Spotify"),
+        Page::Music => ('\u{E8D6}', tr("Music")),
+        Page::Discord => (g::HEADPHONES, "Discord"),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
         Page::About => (g::INFO, tr("About")),
     }
@@ -213,6 +214,7 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, tr("24 h") => Clock::H24, tr("12 h") => Clock::H12));
             l.toggle(tr("Week starts on Monday"), "", cfg.general.week_starts_monday, |c| c.general.week_starts_monday ^= true);
+            l.button("Welcome screen", "The questions of the first start. What you have chosen stays", tr("Open"), Act::Open(What::Welcome(0)));
             l.section("Windows");
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
@@ -461,19 +463,32 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Accounts"));
             l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
         }
-        Page::Connect => {
-            discord(l);
+        Page::Music => {
+            l.note("The player shows what Windows knows about every app: the song, its cover and its buttons. That needs nothing from this page.");
+            browser(l);
             spotify(l);
         }
+        Page::Discord => discord(l),
         Page::Privacy => {
             l.section(tr("What stays here"));
             l.note(tr("There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
             l.note(tr("Login codes are forgotten when GeminiBar closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
-            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
-            l.note("Discord and Spotify are asked only after you set them up. What lets GeminiBar in stays on this PC, encrypted by Windows.");
-            l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
+            l.note("This is all of it. Nothing here is asked before you turn it on, and there is no other traffic. Whoever is asked sees your internet address, as every website does.");
+            for o in cfg.online() {
+                if let Some(q) = l.row(&format!("{}: {}", o.name, o.hosts), o.what, 40.0) {
+                    let c = l.ui.c;
+                    l.ui.right(if o.on { "On" } else { tr("Off") }, rect(q.right() - 40.0, q.y, 40.0, q.h), 12.5, 600, if o.on { c.accent } else { c.faint });
+                }
+            }
+            l.note("Web searches and links open in your browser. The browser extension and Discord's keys work on this PC alone.");
+            l.button(
+                tr("Your data"),
+                "Sign-ins to Discord and Spotify are encrypted by Windows, the rest is plain files",
+                tr("Open folder"),
+                Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()),
+            );
         }
         Page::About => {
             l.section(smooth_core::APP);
@@ -501,12 +516,25 @@ fn rows(l: &mut List, p: Page) {
 const DISCORD_REDIRECT: &str = "http://127.0.0.1";
 const SPOTIFY_REDIRECT: &str = "http://127.0.0.1:43117/callback";
 
-/// Calls on the bar. Every user needs an application of their own, so this says how to get one until it works.
+/// Calls on the bar. Two ways: keys that Discord listens to, which need nobody's permission, or an application of one's own,
+/// which also tells who speaks.
 fn discord(l: &mut List) {
     use smooth_platform::discord::{Cmd, Status};
     let st = l.ui.st;
     let (id, on) = (st.cfg.discord.id(), st.cfg.bar.order.contains(&Island::Discord));
-    l.section("Discord");
+    let act = Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != Island::Discord) } else { c.bar.order.push(Island::Discord) }));
+    l.section("On the bar");
+    l.switch("Show Discord on the bar", if id.is_some() { "Who is speaking, with mute, deafen and leave. Hidden between calls" } else { "Mute and deafen, or the whole call with an ID" }, on, act);
+    if id.is_none() {
+        l.section("Discord without an ID: mute and deafen");
+        l.field("Mute keys", "The keys you set in Discord for Toggle Mute", Field::MuteKey, "Ctrl+Shift+F9");
+        l.field("Deafen keys", "The keys you set in Discord for Toggle Deafen", Field::DeafenKey, "Ctrl+Shift+F10");
+        l.note("1. In the Discord app open User Settings, Keybinds, and click Add a Keybind.");
+        l.note("2. Choose Toggle Mute and record a shortcut you use nowhere else. Do the same for Toggle Deafen.");
+        l.note("3. Type the same shortcuts above. The two buttons on the bar then press them for you.");
+        l.note("This way GeminiBar only presses keys. It cannot know whether you are muted or who is speaking, so the buttons always look the same.");
+    }
+    l.section("Discord with your own ID: who is speaking");
     let now = match (&id, &st.discord.status) {
         (None, _) => "Not set up yet: the steps are below",
         _ if !on => "Turn on the island to use it",
@@ -516,12 +544,6 @@ fn discord(l: &mut List) {
         (_, Status::Off) => "Waiting for the Discord app to start",
     };
     l.field("Application ID", now, Field::DiscordApp, "Only digits");
-    l.switch(
-        "Show my calls on the bar",
-        "Who is speaking, with mute, deafen and leave. Hidden between calls",
-        on,
-        Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != Island::Discord) } else { c.bar.order.push(Island::Discord) })),
-    );
     if let (Some(_), true, Status::Ask(why)) = (&id, on, &st.discord.status) {
         l.button("Connect", "Discord asks you to allow it", "Connect Discord", Act::Discord(Cmd::Connect));
         if !why.is_empty() {
@@ -531,7 +553,6 @@ fn discord(l: &mut List) {
     if id.is_some() && !matches!(st.discord.status, Status::Ask(_)) {
         return;
     }
-    l.section("How to set up Discord");
     l.button("1. Make an application", "Click New Application there. Any name will do", "Open page", Act::Url("https://discord.com/developers/applications".into()));
     l.button("2. Under OAuth2, add this redirect first", DISCORD_REDIRECT, "Copy", Act::Copy(DISCORD_REDIRECT.into()));
     l.note("3. On the same page turn on Public Client, then save the changes.");
@@ -540,13 +561,34 @@ fn discord(l: &mut List) {
     l.note("Until Discord approves an application, it works only for its owner and up to 50 testers they invite. That is why everybody makes their own.");
 }
 
+/// What a page in the browser plays next.
+fn browser(l: &mut List) {
+    let st = l.ui.st;
+    let on = st.cfg.browser.queue;
+    l.section("What plays next in your browser");
+    let now = match &st.browser {
+        _ if !on => "YouTube, YouTube Music and Apple Music on the web. Needs our extension",
+        b if b.on => "The extension is connected",
+        _ => "Waiting for the extension. It connects when one of them plays",
+    };
+    l.toggle("Songs from the browser", now, on, |c| c.browser.queue ^= true);
+    if !on || st.browser.on {
+        return;
+    }
+    l.button("1. Get the extension", "Puts it in a folder and opens that. Keep the folder where it is", "Open folder", Act::Extension);
+    l.button("2. Open this page in your browser", "chrome://extensions, also in Brave and Edge", "Copy", Act::Copy("chrome://extensions".into()));
+    l.note("3. Turn on Developer mode there, click Load unpacked, and choose the folder called extension.");
+    l.note("4. Load the page with your music again.");
+    l.note("The extension only runs on those three sites. It tells GeminiBar the names of the songs, on this PC, and sends nothing to the internet. Firefox is not supported.");
+}
+
 /// What Spotify plays next.
 fn spotify(l: &mut List) {
     use smooth_platform::spotify::{Cmd, Status};
     let st = l.ui.st;
     let id = st.cfg.spotify.id();
     let wanted = st.cfg.home.media || st.cfg.bar.order.contains(&Island::Music);
-    l.section("Spotify");
+    l.section("What plays next in Spotify");
     let now = match (&id, &st.spotify.status) {
         (None, _) => "Not set up yet: the steps are below",
         _ if !wanted => "Turn on Music for the bar or the home panel",
@@ -566,12 +608,11 @@ fn spotify(l: &mut List) {
         return;
     }
     l.section("How to set up Spotify");
-    l.note("This shows the songs that come next. The player and its buttons work without it, for Spotify and every other app.");
     l.button("1. Make an app", "Click Create app there. Any name will do", "Open page", Act::Url("https://developer.spotify.com/dashboard".into()));
     l.button("2. Add exactly this redirect URI", SPOTIFY_REDIRECT, "Copy", Act::Copy(SPOTIFY_REDIRECT.into()));
     l.note("3. Choose Web API as what you plan to use, and save.");
     l.note("4. Copy the Client ID and paste it above. Never paste the client secret: GeminiBar does not need it.");
-    l.note("5. Click Connect Spotify, here or in the music panel.");
+    l.note("5. Click Connect Spotify.");
     l.note("The owner of the app needs Spotify Premium, and up to 5 people can use it. Whoever owns it adds the others under User Management.");
 }
 
@@ -579,10 +620,14 @@ fn spotify(l: &mut List) {
 const EXAMPLE: &str = r#"{"name": "Budget", "windows": [{"label": "Tokens", "used": 40, "of": 200, "resets_at": "2027-02-01", "minutes": 43200}]}"#;
 
 fn accent(l: &mut List) {
-    let st = l.ui.st;
+    if let Some(q) = l.row(tr("Accent"), tr("Automatic follows the wallpaper"), 321.0) {
+        accents(l.ui, q);
+    }
+}
+/// The colours to choose from, at the right end of a row.
+pub fn accents(ui: &mut Ui, q: Rect) {
+    let (st, c) = (ui.st, ui.c);
     let cur = st.cfg.look.accent.clone();
-    let Some(q) = l.row(tr("Accent"), tr("Automatic follows the wallpaper"), 321.0) else { return };
-    let c = l.ui.c;
     let choices = ["", "windows", "#7aa2f7", "#a78bfa", "#f472b6", "#fb7185", "#fb923c", "#facc15", "#4ade80", "#2dd4bf"];
     let mut x = q.right();
     for hex in choices.iter().rev() {
@@ -595,12 +640,12 @@ fn accent(l: &mut List) {
         };
         let own = st.look.accent.filter(|_| *hex == "windows").map(|c| smooth_core::color::readable(smooth_core::color::rgb(c)));
         let col = own.or(smooth_core::color::Color::parse(hex)).unwrap_or(st.accent);
-        l.ui.p.circle(r.cx(), r.cy(), 10.0, col);
+        ui.p.circle(r.cx(), r.cy(), 10.0, col);
         if !letter.is_empty() {
-            l.ui.center(letter, r, 11.0, 600, smooth_core::color::rgb(0x101014));
+            ui.center(letter, r, 11.0, 600, smooth_core::color::rgb(0x101014));
         }
         if *hex == cur {
-            l.ui.p.ring(r.cx(), r.cy(), 12.6, 1.8, 1.0, c.text, c.text);
+            ui.p.ring(r.cx(), r.cy(), 12.6, 1.8, 1.0, c.text, c.text);
         }
         let v = hex.to_string();
         let name = match *hex {
@@ -608,7 +653,7 @@ fn accent(l: &mut List) {
             "windows" => tr("As in Windows"),
             _ => hex,
         };
-        l.ui.spot(r, name, 13.0, Act::Set(Rc::new(move |c| c.look.accent = v.clone()))).role = Role::Radio(*hex == cur);
+        ui.spot(r, name, 13.0, Act::Set(Rc::new(move |c| c.look.accent = v.clone()))).role = Role::Radio(*hex == cur);
     }
 }
 

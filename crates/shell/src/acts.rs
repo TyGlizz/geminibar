@@ -5,6 +5,7 @@ use crate::overlay::{grows_from, panel_owner, Slot};
 use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
+use smooth_core::chord::Chord;
 use smooth_core::config::{DiscordCfg, Island, SpotifyCfg};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
@@ -152,6 +153,21 @@ impl App {
             }
             Act::Discord(c) => self.to.discord.send(c),
             Act::Spotify(c) => drop(self.to.spotify.send(c)),
+            Act::BrowserPlay(i) => {
+                let song = self.st.browser.queue.as_ref().and_then(|q| q.songs.get(i));
+                if let (Some(b), Some(s)) = (&self.to.browser, song) {
+                    b.play(i, &s.title);
+                }
+            }
+            Act::Extension => match smooth_platform::browser::unpack() {
+                Ok(p) => self.act(Act::Url(p.to_string_lossy().into_owned()), at),
+                Err(e) => self.say(tr("That did not work"), &e.to_string()),
+            },
+            Act::DiscordKey(deaf) => {
+                if let Some(k) = self.st.cfg.discord.keys()[deaf as usize] {
+                    smooth_platform::keys::tap(k);
+                }
+            }
             Act::Timer(s) => self.timer(s, false),
             Act::Focus => self.timer(self.st.cfg.home.focus_minutes * 60, true),
             Act::TimerPause => {
@@ -610,7 +626,7 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Font | Field::Github | Field::DiscordApp | Field::SpotifyApp => self.set_field(None),
+            Field::Name | Field::Font | Field::Github | Field::DiscordApp | Field::SpotifyApp | Field::MuteKey | Field::DeafenKey => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -626,7 +642,7 @@ impl App {
                 self.set(|c| c.feeds.github = name)
             }
             // Anything else may be a secret that was copied by mistake, so it is not kept.
-            Field::DiscordApp => match (DiscordCfg { app: t.clone() }).id() {
+            Field::DiscordApp => match (DiscordCfg { app: t.clone(), ..Default::default() }).id() {
                 None if !t.is_empty() => self.say("That is not an application ID", "It is a number of 15 to 25 digits"),
                 id => self.set(|c| {
                     // Whoever sets it up wants to see it.
@@ -634,6 +650,16 @@ impl App {
                         c.bar.order.push(Island::Discord);
                     }
                     c.discord.app = id.unwrap_or_default();
+                }),
+            },
+            Field::MuteKey | Field::DeafenKey => match Chord::parse(&t) {
+                None if !t.is_empty() => self.say("Those keys do not work here", "Try something like Ctrl+Shift+F9"),
+                k => self.set(|c| {
+                    let text = k.map_or(String::new(), |k| k.to_string());
+                    if !text.is_empty() && c.discord.keys() == [None, None] && !c.bar.order.contains(&Island::Discord) {
+                        c.bar.order.push(Island::Discord);
+                    }
+                    *(if f == Field::MuteKey { &mut c.discord.mute_key } else { &mut c.discord.deafen_key }) = text;
                 }),
             },
             Field::SpotifyApp => match (SpotifyCfg { app: t.clone() }).id() {

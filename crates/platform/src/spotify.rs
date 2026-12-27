@@ -36,11 +36,13 @@ pub enum Status {
 pub struct Spotify {
     pub status: Status,
     pub next: Vec<Song>,
+    /// The song it plays by its own word.
+    pub now: String,
 }
 
 pub fn start(post: Post<Spotify>) -> Sender<Cmd> {
     let (tx, rx) = channel();
-    let mut w = Worker { rx, post, app: None, token: None, now: Spotify::default() };
+    let mut w = Worker { rx, post, app: None, token: None, now: Spotify::default(), playing: String::new() };
     util::thread("spotify", move || w.run());
     tx
 }
@@ -56,8 +58,8 @@ const SCOPES: &str = "user-read-playback-state user-modify-playback-state";
 const PATIENCE: Duration = Duration::from_secs(180);
 /// Spotify's servers hear of a new song a little later than this computer.
 const SETTLE: Duration = Duration::from_millis(900);
-/// The furthest a click can go.
-const FAR: usize = 10;
+/// The furthest a click can go: Spotify never tells more songs than this.
+const FAR: usize = 20;
 
 struct Worker {
     rx: Receiver<Cmd>,
@@ -65,10 +67,12 @@ struct Worker {
     app: Option<String>,
     token: Option<Token>,
     now: Spotify,
+    /// For the next report.
+    playing: String,
 }
 impl Worker {
     fn tell(&mut self, status: Status, next: Vec<Song>) {
-        let s = Spotify { status, next };
+        let s = Spotify { status, next, now: std::mem::take(&mut self.playing) };
         if s != self.now {
             self.now = s.clone();
             (self.post)(s);
@@ -124,6 +128,7 @@ impl Worker {
         match self.ask("/queue", false) {
             Some((200, body)) => {
                 if let Some(q) = queue(&body) {
+                    self.playing = smooth_core::spotify::now(&body);
                     self.tell(Status::On, q);
                 }
             }

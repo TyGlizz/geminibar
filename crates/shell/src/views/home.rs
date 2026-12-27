@@ -53,9 +53,7 @@ fn music_room(st: &State, ctx: Ctx) -> (usize, bool) {
     // The bar needs its place beside the panel.
     let room = ctx.h - 24.0 - 60.0 - base(st);
     let apps = !music_apps(st).is_empty();
-    // How to set Spotify up is only told in the panel of the island, not every time the pill is opened.
-    let most = if st.spotify.status == smooth_platform::spotify::Status::Off { 0 } else { SONGS };
-    let songs = |room: f32| (1..=most).rev().find(|n| next_height(st, 2, *n) <= room).unwrap_or(0);
+    let songs = |room: f32| (1..=SONGS).rev().find(|n| next_height(st, 2, *n) <= room).unwrap_or(0);
     match songs(room - if apps { APPS } else { 0.0 }) {
         0 if songs(room) > 0 => (songs(room), false),
         n => (n, apps && room >= APPS),
@@ -115,7 +113,7 @@ pub fn draw(ui: &mut Ui) {
     let (songs, apps) = music_room(st, ui.ctx);
     let height = if songs > 0 { next_height(st, 2, songs) } else { 0.0 };
     if height > 0.0 {
-        up_next(ui, a.cut_top(height - 14.0), 2, songs);
+        up_next(ui, a.cut_top(height - 14.0), 2, songs, false);
         a.cut_top(14.0);
     }
     if apps {

@@ -13,7 +13,7 @@ use smooth_platform::wins::Win;
 const PAD: f32 = 18.0;
 const TOP: usize = 6;
 const TRANSPORT: f32 = 44.0;
-/// The most people of a call that are listed.
+/// The most people of a call that are seen at once; the others are a turn of the wheel away.
 const CALL: usize = 10;
 /// One window among those of an app.
 pub const PREVIEW: (f32, f32) = (230.0, 170.0);
@@ -53,75 +53,139 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     }
 }
 
-/// The most rows of songs that are listed in the panel of the island.
+/// The most rows of songs that are seen at once in the panel of the island; the others are a turn of the wheel away.
 const NEXT: usize = 6;
 const SONG: f32 = 46.0;
+/// The line that says why there are no songs, with the space below it.
+const LINE_WHY: f32 = 22.0 + 14.0;
 
-/// Whether there is something to say about Spotify: what is next while it is the one that plays, and how to
-/// connect it whatever plays.
-fn spotify(st: &State) -> bool {
-    use smooth_platform::spotify::Status;
-    let plays = || st.track.as_ref().is_some_and(|t| t.app.to_lowercase().contains("spotify"));
-    match st.spotify.status {
-        Status::Off => st.cfg.spotify.id().is_none() && plays(),
-        Status::On => plays(),
-        _ => true,
+/// What comes after the song that plays, or why nobody says so. The player above it needs none of this.
+enum Next<'a> {
+    Songs {
+        songs: &'a [smooth_core::spotify::Song],
+        title: &'static str,
+        spotify: bool,
+    },
+    /// And what can be done about it.
+    Why(String, Option<(&'static str, Act)>),
+}
+fn next(st: &State) -> Option<Next<'_>> {
+    use smooth_core::upnext::{browser, same};
+    use smooth_platform::spotify::{Cmd, Status};
+    let t = st.track.as_ref()?;
+    let s = &st.spotify;
+    let app = t.app.to_lowercase();
+    // Spotify also plays in browsers. Then its own word for the song says so.
+    let its = app.contains("spotify") || browser(&app) && same(&s.now, &t.title);
+    let set_up = || Some(("Set up", Act::Open(What::Settings(Page::Music))));
+    if its && s.status == Status::On && !s.next.is_empty() {
+        return Some(Next::Songs { songs: &s.next, title: "Up next", spotify: true });
     }
+    if let Some(q) = st.browser.queue.as_ref().filter(|q| browser(&app) && !q.songs.is_empty() && same(&q.now, &t.title)) {
+        return Some(Next::Songs { songs: &q.songs, title: if q.guess { "Up next, then suggestions" } else { "Up next" }, spotify: false });
+    }
+    let (why, way) = if its {
+        match &s.status {
+            Status::On => ("Nothing is queued".into(), None),
+            Status::Asking => ("Allow it in your browser".into(), None),
+            Status::Ask(why) if !why.is_empty() => (why.clone(), Some(("Connect", Act::Spotify(Cmd::Connect)))),
+            Status::Ask(_) => ("Connect Spotify to see what is next".into(), Some(("Connect", Act::Spotify(Cmd::Connect)))),
+            Status::Off => ("Spotify tells what is next once connected".into(), set_up()),
+        }
+    } else if browser(&app) {
+        match (st.cfg.browser.queue, st.browser.on) {
+            (false, _) => ("Browsers tell what is next with our extension".into(), set_up()),
+            (_, false) => ("Waiting for the extension in your browser".into(), set_up()),
+            _ => ("This page does not tell what is next".into(), None),
+        }
+    } else {
+        (format!("{} does not tell what is next", st.app_name(&t.app)), None)
+    };
+    Some(Next::Why(why, way))
 }
 /// With the space below it. `cols` songs beside each other, in not more than `rows`.
 pub(super) fn next_height(st: &State, cols: usize, rows: usize) -> f32 {
-    use smooth_platform::spotify::Status;
-    if !spotify(st) {
-        return 0.0;
+    match next(st) {
+        None => 0.0,
+        Some(Next::Why(..)) => LINE_WHY,
+        Some(Next::Songs { songs, .. }) => 24.0 + songs.len().div_ceil(cols).clamp(1, rows) as f32 * SONG + 14.0,
     }
-    24.0 + 14.0
-        + match st.spotify.status {
-            Status::On => st.spotify.next.len().div_ceil(cols).clamp(1, rows) as f32 * SONG,
-            _ => 36.0,
-        }
 }
-/// What Spotify plays next. A click goes there.
-pub(super) fn up_next(ui: &mut Ui, mut a: Rect, cols: usize, rows: usize) {
-    use smooth_platform::spotify::{Cmd, Status};
+/// What plays next. A click goes there. In a panel of its own the list goes on under the wheel.
+pub(super) fn up_next(ui: &mut Ui, mut a: Rect, cols: usize, rows: usize, wheel: bool) {
+    let c = ui.c;
+    match next(ui.st) {
+        None => {}
+        Some(Next::Why(why, way)) => {
+            let mut a = a.cut_top(22.0);
+            if let Some((label, act)) = way {
+                let r = a.cut_right(ui.p.measure(label, 12.5, 600) + 12.0);
+                ui.center(label, r, 12.5, 600, c.accent);
+                ui.spot(r, label, 8.0, act).detail = why.clone();
+            }
+            ui.text(&why, a, 12.5, 400, c.dim);
+        }
+        Some(Next::Songs { songs: all, title, .. }) => {
+            ui.text(title, a.cut_top(24.0), 12.5, 400, c.dim);
+            if wheel && all.len() > rows * cols {
+                ui.out.body = Some((a, all.len().div_ceil(cols) as f32 * SONG));
+            } else {
+                songs(ui, a, cols, rows * cols);
+            }
+        }
+    }
+}
+fn songs(ui: &mut Ui, top: Rect, cols: usize, most: usize) {
     let (st, c) = (ui.st, ui.c);
-    let s = &st.spotify;
-    let mut head = a.cut_top(24.0);
-    if let Status::Ask(why) = &s.status {
-        ui.right(why, head.cut_right(250.0), 12.0, 400, c.dim);
-    }
-    ui.text("Up next", head, 12.5, 400, c.dim);
-    match s.status {
-        Status::Ask(_) => {
-            ui.button(a.cut_top(34.0), None, "Connect Spotify", Kind::Normal, Act::Spotify(Cmd::Connect));
-            return;
-        }
-        Status::Off => {
-            ui.button(a.cut_top(34.0), None, "Set up Spotify", Kind::Normal, Act::Open(What::Settings(Page::Connect)));
-            return;
-        }
-        Status::Asking => return ui.text("Allow it in your browser", a.cut_top(34.0), 13.0, 400, c.text),
-        _ if s.next.is_empty() => return ui.text("Nothing is queued", a.cut_top(34.0), 13.0, 400, c.dim),
-        _ => {}
-    }
-    let (top, w) = (a, (a.w - 16.0 * (cols - 1) as f32) / cols as f32);
-    for (i, song) in s.next.iter().take(rows * cols).enumerate() {
+    let Some(Next::Songs { songs, spotify, .. }) = next(st) else { return };
+    let w = (top.w - 16.0 * (cols - 1) as f32) / cols as f32;
+    for (i, song) in songs.iter().take(most).enumerate() {
         let row = rect(top.x + (i % cols) as f32 * (w + 16.0), top.y + (i / cols) as f32 * SONG, w, SONG);
         let mut r = row.inset(0.0, 4.0);
         let art = r.cut_left(38.0);
         match st.icon(&format!("{}{}", crate::icons::WEB, song.cover)).filter(|_| !song.cover.is_empty()) {
             Some(b) => ui.p.image(&b, art, 8.0, 1.0),
-            None => ui.p.fill(art, 8.0, c.track),
+            None => {
+                // Pictures of web pages would have to be fetched. A number does not.
+                ui.p.fill(art, 8.0, c.track);
+                ui.center(&(i + 1).to_string(), art, 12.0, 600, c.dim);
+            }
         }
         r.cut_left(11.0);
-        ui.text(&song.title, rect(r.x, r.y + 1.0, r.w, 18.0), 13.0, 600, c.text);
-        ui.text(&song.by, rect(r.x, r.y + 19.0, r.w, 17.0), 11.5, 400, c.dim);
-        ui.spot(row.inset(-6.0, 1.0), "Play", 10.0, Act::Spotify(Cmd::Skip(i + 1))).detail = song.title.clone();
+        if song.by.is_empty() {
+            ui.text(&song.title, r, 13.0, 600, c.text);
+        } else {
+            ui.text(&song.title, rect(r.x, r.y + 1.0, r.w, 18.0), 13.0, 600, c.text);
+            ui.text(&song.by, rect(r.x, r.y + 19.0, r.w, 17.0), 11.5, 400, c.dim);
+        }
+        let act = if spotify { Act::Spotify(smooth_platform::spotify::Cmd::Skip(i + 1)) } else { Act::BrowserPlay(i) };
+        ui.spot(row.inset(-6.0, 1.0), "Play", 10.0, act).detail = song.title.clone();
     }
 }
 
 /// How many rows the people in a call take.
 fn in_call(st: &State) -> usize {
     st.discord.call.as_ref().map_or(1, |c| c.people.len().clamp(1, CALL))
+}
+
+fn talkers(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    for p in st.discord.call.iter().flat_map(|c| &c.people) {
+        let mut r = a.cut_top(42.0);
+        ui.face(&p.face, &p.name, r.cut_left(32.0).center(30.0, 30.0), p.speaking);
+        r.cut_left(12.0);
+        let (s, col) = if p.speaking {
+            ("Speaking", c.good)
+        } else if p.deaf {
+            ("Deafened", c.bad)
+        } else if p.muted {
+            ("Muted", c.bad)
+        } else {
+            ("", c.dim)
+        };
+        ui.right(s, r.cut_right(70.0), 12.0, 400, col);
+        ui.text(&p.name, r, 13.5, if p.speaking { 600 } else { 400 }, c.text);
+    }
 }
 
 fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
@@ -233,13 +297,14 @@ pub fn draw(ui: &mut Ui, w: &What) {
             }
         }
         Island::Music => {
-            title(ui, &mut a, tr("Music"), "");
+            title(ui, &mut a, tr("Music"), &st.track.as_ref().map_or(tr("Nothing playing").to_string(), |t| st.app_name(&t.app)));
             if st.track.is_some() {
                 super::home::media(ui, a.cut_top(116.0));
                 a.cut_top(14.0);
             }
-            if spotify(st) {
-                up_next(ui, a.cut_top(next_height(st, 1, NEXT) - 14.0), 1, NEXT);
+            let height = next_height(st, 1, NEXT);
+            if height > 0.0 {
+                up_next(ui, a.cut_top(height - 14.0), 1, NEXT, true);
                 a.cut_top(14.0);
             }
             ui.text(tr("Music apps"), a.cut_top(20.0), 12.5, 400, c.dim);
@@ -266,26 +331,11 @@ pub fn draw(ui: &mut Ui, w: &What) {
             let Some(call) = d.call else { return };
             title(ui, &mut a, &call.name, &call.server);
             let foot = a.cut_bottom(40.0);
-            // Whoever does not fit is counted in the last row.
-            let shown = if call.people.len() > CALL { CALL - 1 } else { call.people.len() };
-            for p in &call.people[..shown] {
-                let mut r = a.cut_top(42.0);
-                ui.face(&p.face, &p.name, r.cut_left(32.0).center(30.0, 30.0), p.speaking);
-                r.cut_left(12.0);
-                let (s, col) = if p.speaking {
-                    ("Speaking", c.good)
-                } else if p.deaf {
-                    ("Deafened", c.bad)
-                } else if p.muted {
-                    ("Muted", c.bad)
-                } else {
-                    ("", c.dim)
-                };
-                ui.right(s, r.cut_right(70.0), 12.0, 400, col);
-                ui.text(&p.name, r, 13.5, if p.speaking { 600 } else { 400 }, c.text);
-            }
-            if shown < call.people.len() {
-                ui.text(&format!("{} more", call.people.len() - shown), a.cut_top(42.0), 12.5, 400, c.dim);
+            let list = a.cut_top(in_call(st) as f32 * 42.0);
+            if call.people.len() > CALL {
+                ui.out.body = Some((list, call.people.len() as f32 * 42.0));
+            } else {
+                talkers(ui, list);
             }
             let silent = d.mute || d.deaf;
             let keys = foot.columns(3, 8.0);
@@ -695,8 +745,11 @@ pub fn body(ui: &mut Ui, w: &What) {
         }
         return;
     }
-    if *w != What::Widget(Island::Wallpaper) {
-        return;
+    match w {
+        What::Widget(Island::Music) => return songs(ui, a, 1, usize::MAX),
+        What::Widget(Island::Discord) => return talkers(ui, a),
+        What::Widget(Island::Wallpaper) => {}
+        _ => return,
     }
     for row in st.wallpapers.chunks(3) {
         for (p, r) in row.iter().zip(a.cut_top(88.0).columns(3, 8.0)) {

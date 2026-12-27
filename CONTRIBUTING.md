@@ -52,7 +52,7 @@ The command names the texts that were cut.
 
 1. Write a section `## x.y.z` at the top of [CHANGELOG.md](CHANGELOG.md). It is the text of the release and what people read before they update.
    Use headings, lists and plain sentences; the program shows nothing else.
-2. Set the same version in `Cargo.toml`, and run `cargo check` so that `Cargo.lock` follows.
+2. Set the same version in `Cargo.toml` and `extension/manifest.json`, and run `cargo check` so that `Cargo.lock` follows.
 3. Commit, then `git tag vx.y.z` and `git push origin main vx.y.z`.
 
 [The workflow](.github/workflows/release.yml) compares the three, tests, builds and publishes. Copies that look for updates offer the new version within six hours,

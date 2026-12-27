@@ -140,6 +140,12 @@ pub fn decimal_comma() -> bool {
     reg_text(HKEY_CURRENT_USER, r"Control Panel\International", "sDecimal").is_some_and(|d| d == ",")
 }
 
+/// Whether the region of Windows is metric, and whether its week starts on Monday.
+pub fn region() -> (Option<bool>, Option<bool>) {
+    let of = |name| reg_text(HKEY_CURRENT_USER, r"Control Panel\International", name);
+    (of("iMeasure").map(|v| v != "1"), of("iFirstDayOfWeek").map(|v| v == "0"))
+}
+
 /// Choices the user made in Windows that the shell follows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SystemLook {

@@ -333,6 +333,27 @@ pub fn paste() {
         SendInput(&[press(VK_CONTROL, false), press(VK_V, false), press(VK_V, true), press(VK_CONTROL, true)], size_of::<INPUT>() as i32);
     }
 }
+/// Press keys that another program listens to. They stay down for a moment: some programs only look now and then.
+pub fn tap(c: smooth_core::chord::Chord) {
+    crate::util::thread("tap", move || {
+        let with = [(c.ctrl, VK_CONTROL), (c.alt, VK_MENU), (c.shift, VK_SHIFT)].into_iter().filter(|m| m.0).map(|m| m.1);
+        let all: Vec<_> = with.chain([VIRTUAL_KEY(c.key)]).collect();
+        let send = |up: bool| {
+            let mut v: Vec<_> = all.iter().map(|k| press(*k, up)).collect();
+            if up {
+                v.reverse();
+            }
+            for i in &mut v {
+                // Programs that look at the keyboard itself know a key by its place.
+                unsafe { i.Anonymous.ki.wScan = MapVirtualKeyW(i.Anonymous.ki.wVk.0 as u32, MAPVK_VK_TO_VSC) as u16 };
+            }
+            unsafe { SendInput(&v, size_of::<INPUT>() as i32) };
+        };
+        send(false);
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        send(true);
+    });
+}
 /// Is something held down that would turn Ctrl+V into something else, or Enter, which would repeat?
 pub fn busy() -> bool {
     [VK_LWIN, VK_RWIN, VK_SHIFT, VK_CONTROL, VK_MENU, VK_RETURN, VK_V].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)

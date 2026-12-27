@@ -11,8 +11,9 @@ in Rust: no browser engine, no account, no admin rights.
 
 - **Bar:** disks, memory, processor, graphics card, apps, music, AI limits, weather and clock. Drag anything to reorder it.
 - **Graphics card:** load and temperature on the bar, video memory when you click it. NVIDIA cards only.
-- **Music:** the song and its buttons, plus your music apps in one click. With Spotify connected, also the songs that come next.
-- **Discord calls:** who is speaking, with mute, deafen and leave. Hidden between calls.
+- **Music:** the song and its buttons for Spotify, Apple Music, browsers and every other player Windows knows, with no sign-in. What
+  comes next too, from Spotify once connected and from YouTube, YouTube Music and Apple Music on the web with the extension.
+- **Discord:** mute and deafen with the keys you set in Discord, or with your own ID the whole call and who is speaking.
 - **Start and search:** apps, Steam games, files, settings and quick sums.
 - **AI limits:** how much of your Claude or Codex plan is used.
 - **More:** clipboard history (<kbd>Win</kbd>+<kbd>V</kbd>), live Alt+Tab, timers, to-dos, calendar and notifications.
@@ -29,7 +30,8 @@ You need Windows 11 on x64.
 1. Download `geminibar.exe` from the [latest release](https://github.com/TyGlizz/geminibar/releases/latest).
 2. Open your Downloads folder, right-click an empty spot and choose *Open in Terminal*.
 3. To try it next to the normal taskbar, type `.\geminibar.exe --try` and press Enter. Nothing is changed.
-4. To install it, type `.\geminibar.exe --install`. It then starts, and the first time it asks three short questions.
+4. To install it, type `.\geminibar.exe --install`. It then starts, and the first time it asks a few short questions
+   that make it yours. You can skip them.
 5. Turn on *Start with Windows* there, or later under *Settings → General*.
 
 **Windows warns about the file?** GeminiBar is not signed, because a certificate costs money every year. So your browser or Windows
@@ -49,17 +51,59 @@ release page. Each release is built by GitHub from the code here.
 
 Settings are in `%LOCALAPPDATA%\GeminiBar`.
 
+## Privacy
+
+No account, no tracking, no advertising. A fresh copy asks nothing on the internet. Each of these starts only when you turn it on, and
+*Settings → Privacy* shows which are on:
+
+| What | Whom it asks | What for |
+|---|---|---|
+| New versions | api.github.com, github.com, githubusercontent.com | whether there is a newer version, and the file when you click to update |
+| Weather | api.open-meteo.com, geocoding-api.open-meteo.com | the place you search for, then the weather at its coordinates |
+| Discord calls | discord.com, cdn.discordapp.com | signing in with your own ID, and people's pictures. The call itself comes from the Discord app on your PC |
+| Spotify: what plays next | accounts.spotify.com, api.spotify.com, i.scdn.co | signing in with your own ID, the queue and its covers |
+| Calendars | the addresses you add | your events |
+| GitHub activity | github.com | the public page of the user you name |
+| AI limits from an address | the addresses you add | your limits. Claude, Codex and T3 Code are only read on your PC |
+
+Whoever is asked sees your internet address, as every website does. Web searches and links open in your browser.
+
+Everything GeminiBar remembers is in `%LOCALAPPDATA%\GeminiBar`. Sign-ins to Discord and Spotify are encrypted by Windows for your user.
+The rest are plain files, including what you copied (switch it off under *Settings → Privacy*) and the addresses of your calendars.
+
+## What plays next in your browser
+
+An optional extension for Chrome, Brave and Edge tells GeminiBar the queue of YouTube, YouTube Music and Apple Music on the web.
+
+1. Turn on *Settings → Music → Songs from the browser*, and click *Open folder* there.
+2. In your browser open `chrome://extensions` and turn on *Developer mode*.
+3. Click *Load unpacked* and choose the folder `extension` that GeminiBar opened. Keep it where it is.
+4. Load the page with your music again.
+
+It only runs on those three sites, reads the names of the songs, and passes them to GeminiBar on this PC through the browser's own way to
+talk to one program. It sends nothing to the internet, and no web page or other extension can use it. The code is in
+[extension](extension). A single YouTube video has no queue: then you see the one YouTube plays next, followed by its suggestions.
+
 ## Discord and Spotify
 
-Both are optional, and nothing is sent to either until you set them up. Each needs a free ID of your own, because neither lets a small
-program like this one serve everybody with a single ID. *Settings → Discord and Spotify* shows the same steps, with buttons to open the
+Both are optional, and nothing is sent to either until you set them up. The music player works without them, and mute and deafen work
+with keys alone (see below). Each needs a free ID of your own, because neither lets a small
+program like this one serve everybody with a single ID. *Settings → Discord* and *Settings → Music* show the same steps, with buttons to open the
 pages and copy the addresses.
 
-**Discord calls**
+**Discord without an ID: mute and deafen**
+
+1. In the Discord app open *User Settings → Keybinds* and click *Add a Keybind*.
+2. Choose *Toggle Mute* and record a shortcut you use nowhere else, such as Ctrl+Shift+F9. Do the same for *Toggle Deafen*.
+3. Type the same shortcuts in *Settings → Discord*.
+
+GeminiBar then only presses these keys. It cannot know whether you are muted or who is speaking.
+
+**Discord calls, with your own ID**
 
 1. On the [Discord developer page](https://discord.com/developers/applications), click *New Application*. Any name will do.
 2. Under *OAuth2*, add `http://127.0.0.1` as the first redirect, turn on *Public Client*, and save.
-3. Copy the *Application ID* from *General Information* into *Settings → Discord and Spotify*.
+3. Copy the *Application ID* from *General Information* into *Settings → Discord*.
 4. With Discord running, click *Connect Discord* and allow it.
 
 Until Discord approves an application, it works only for its owner and up to 50 testers.
@@ -68,7 +112,7 @@ Until Discord approves an application, it works only for its owner and up to 50 
 
 1. On the [Spotify developer dashboard](https://developer.spotify.com/dashboard), click *Create app*. Any name will do.
 2. Add exactly `http://127.0.0.1:43117/callback` as the redirect URI, choose *Web API*, and save.
-3. Copy the *Client ID* into *Settings → Discord and Spotify*.
+3. Copy the *Client ID* into *Settings → Music*.
 4. Click *Connect Spotify* and allow it in your browser.
 
 The owner of the app needs Spotify Premium, and up to 5 people can use it. The music player and its buttons work without any of this.

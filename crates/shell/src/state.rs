@@ -84,12 +84,14 @@ pub enum Page {
     Keys,
     Ai,
     Feeds,
-    Connect,
+    Music,
+    Discord,
     Privacy,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Connect, Page::Privacy, Page::About];
+    pub const ALL: [Page; 13] =
+        [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Music, Page::Discord, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -112,6 +114,9 @@ pub enum Field {
     /// Who this program is to Discord, and to Spotify.
     DiscordApp,
     SpotifyApp,
+    /// The keys Discord listens to.
+    MuteKey,
+    DeafenKey,
     Calendar,
     /// A file or address with limits.
     Limits,
@@ -180,6 +185,12 @@ pub enum Act {
     Media(os::media::Cmd),
     Discord(os::discord::Cmd),
     Spotify(os::spotify::Cmd),
+    /// Go to one of the songs the page in the browser has told.
+    BrowserPlay(usize),
+    /// Put the extension where the browser can load it from.
+    Extension,
+    /// Press the keys that were set in Discord: for the sound, or else for the microphone.
+    DiscordKey(bool),
     Timer(i64),
     Focus,
     TimerPause,
@@ -380,6 +391,7 @@ pub struct State {
     pub players: Vec<os::media::Player>,
     pub discord: os::discord::Discord,
     pub spotify: os::spotify::Spotify,
+    pub browser: os::browser::Browser,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
@@ -472,6 +484,7 @@ impl State {
             players: vec![],
             discord: Default::default(),
             spotify: Default::default(),
+            browser: Default::default(),
             cover: None,
             levels: Default::default(),
             sound: Default::default(),

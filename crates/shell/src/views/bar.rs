@@ -154,7 +154,9 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Wallpaper => w("Wallpaper"),
         Island::Gpu => w("Graphics card"),
         Island::Music => w("Music"),
-        Island::Discord if st.cfg.discord.id().is_none() => Some(("Set up Discord".into(), Act::Open(What::Settings(Page::Connect)))),
+        // Two buttons, each on its own.
+        Island::Discord if st.cfg.discord.keys() != [None, None] => None,
+        Island::Discord if st.cfg.discord.id().is_none() => Some(("Set up Discord".into(), Act::Open(What::Settings(Page::Discord)))),
         Island::Discord if st.discord.call.is_none() => Some(("Connect Discord".into(), Act::Discord(smooth_platform::discord::Cmd::Connect))),
         Island::Discord => Some(("Discord".into(), Act::Toggle(What::Widget(i)))),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
@@ -282,6 +284,22 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
 fn discord(f: &mut Flow, st: &State) {
     use smooth_platform::discord::{Cmd, Status};
     let (c, d) = (f.c, &st.discord);
+    let keys = st.cfg.discord.keys();
+    if keys != [None, None] {
+        // Nobody tells what the keys did, so the buttons look the same all the time.
+        f.gap(13.0);
+        f.text("Discord", 12.5, 600, c.dim);
+        f.gap(5.0);
+        for (deaf, glyph, label) in [(false, g::MIC, "Mute or unmute"), (true, g::HEADPHONES, "Deafen or undeafen")] {
+            let Some(k) = keys[deaf as usize] else { continue };
+            f.add(30.0, |ui, r| {
+                let s = ui.icon_button(r.center(28.0, 28.0), glyph, label, Act::DiscordKey(deaf));
+                s.alt = Act::Open(What::Menu(Menu::Bar));
+                s.tip = Some(format!("{label}: presses {k}"));
+            });
+        }
+        return f.gap(8.0);
+    }
     let Some(call) = &d.call else {
         let s = match d.status {
             Status::Ask(_) => "Connect Discord",

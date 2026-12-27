@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "GeminiBar: what plays next",
+  "description": "Shows the queue of YouTube, YouTube Music and Apple Music in GeminiBar on this PC. Sends nothing to the internet.",
+  "version": "0.8.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA184LxNndCfbfQzdo95/s6TDZYmA1yPX8tkZadvJ7wIN6DXUCNQcbKbGyUkB+aPIbSeoTPXpXynodtZ5/e6Z58xcgRCELD8dBZR77pblh9zXhAho6EVyW+6GMkvmFwenCeUn+2qxuCc4jDqFkaJwR6O1XrlQwM38/eCuI3/VL8phh9BTgwI6wIdlgYsmCaF2Azsn/bc4YVqrL9ra1IUbdbkZ4hYyextCIt+P5rxtxpJDrA50Cl/xt6m5bx0+f4ecDZ0kmlNPRKe3p86EhKil/HM1mD8Z6wf/4E2uk71URx+A6gc71oVRim/FaPvLm10M4gw01IkrHQPw9IrZ6HhJy5QIDAQAB",
+  "minimum_chrome_version": "111",
+  "permissions": ["nativeMessaging"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["https://www.youtube.com/*", "https://music.youtube.com/*", "https://music.apple.com/*"], "js": ["content.js"], "run_at": "document_idle" },
+    { "matches": ["https://music.apple.com/*"], "js": ["apple.js"], "run_at": "document_idle", "world": "MAIN" }
+  ]
+}

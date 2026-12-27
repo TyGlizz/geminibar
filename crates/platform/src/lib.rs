@@ -5,6 +5,7 @@
 pub mod agents;
 pub mod apps;
 pub mod audio;
+pub mod browser;
 pub mod clipboard;
 pub mod discord;
 pub mod files;
@@ -13,6 +14,7 @@ pub mod keys;
 pub mod media;
 pub mod net;
 pub mod notify;
+mod pipe;
 pub mod power;
 pub mod privacy;
 pub mod spotify;
