@@ -79,6 +79,8 @@ pub enum Tick {
     Restyle,
     Display,
     Trim,
+    /// Nothing has been opened for a while, so what the panels showed can go too.
+    Forget,
     /// The second click of a double click on a tray icon did not come.
     TrayClick,
     /// Give a tray app time to take focus or finish exiting.
@@ -96,6 +98,8 @@ struct TrayMenu {
 const GIVE_BACK: u32 = 3;
 /// How long a login code is offered.
 const CODE: Duration = Duration::from_secs(45);
+/// How long after the last panel its pictures are kept, in milliseconds. Most panels are opened again soon or not at all.
+const FORGET: u64 = 120_000;
 /// How often to look for a new version, in milliseconds.
 const LOOK: u64 = 6 * 60 * 60_000;
 
@@ -375,6 +379,8 @@ impl App {
             a.at(t, now);
         }
         a.arrived();
+        // Starting takes more than staying.
+        a.after(Tick::Forget, 30_000);
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
         }
@@ -725,6 +731,12 @@ impl App {
                     self.thin_out();
                     self.gfx.trim();
                     util::give_back();
+                }
+            }
+            Tick::Forget => {
+                if self.shown.panel.is_none() {
+                    self.clear_pictures();
+                    self.tick(Tick::Trim);
                 }
             }
             Tick::TrayClick => {
@@ -1525,6 +1537,8 @@ impl App {
             if game {
                 self.close(false);
                 self.take_keys();
+                // The game can use the memory. Not in the moment in which it starts, though.
+                self.later(Tick::Forget, 5000);
             } else {
                 self.take_over();
             }
@@ -1834,6 +1848,7 @@ impl App {
         self.switch_cursor = None;
         self.dirty |= topic::VIEW;
         self.later(Tick::Trim, 5000);
+        self.later(Tick::Forget, FORGET);
         let mine = wins::foreground();
         if back && self.before != 0 && self.screens.iter().any(|s| s.input == mine) {
             // The window that was in front may be the one that was just closed.
@@ -1848,6 +1863,27 @@ impl App {
                 screen.vanish(true);
             }
         }
+    }
+    /// Pictures stay as long as the bar shows them, or Start would on its first page. The others are asked for again.
+    fn clear_pictures(&mut self) {
+        use crate::icons::{BIG, WEB};
+        let st = &self.st;
+        let own = |id: &str| st.cfg.bar.icons.get(id).cloned().unwrap_or(id.into());
+        let mut keep: std::collections::HashSet<String> = st.tasks.iter().map(|t| own(&t.id)).chain(crate::views::start::pinned(st).iter().map(|p| own(p))).collect();
+        keep.extend(st.track.as_ref().map(|t| t.app.clone()));
+        keep.extend(st.screen.top(st.today(), 3).into_iter().map(|t| t.0));
+        if let Some(c) = &st.discord.call {
+            keep.insert(format!("{WEB}{}", c.icon));
+            keep.extend(c.people.iter().map(|p| format!("{WEB}{}", p.face)));
+        }
+        // A screenshot in the pill was put here by hand, so nobody would ask for it again.
+        keep.extend(st.shot.and_then(|s| Some(format!("{BIG}{}", st.stash.get(s.id)?.face()?))));
+        // These come over the internet. Asking for the same ones again would be the greater waste.
+        keep.extend(st.spotify.next.iter().take(6).map(|s| format!("{WEB}{}", s.cover)));
+        let mut icons = st.icons.borrow_mut();
+        icons.retain(|k, _| k.starts_with("tray:") || keep.contains(k));
+        icons.shrink_to_fit();
+        self.gfx.shared.forget();
     }
     /// The questions of the first run are over, and nothing of them stays in memory.
     fn welcomed(&mut self) {
