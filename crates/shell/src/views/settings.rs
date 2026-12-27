@@ -554,6 +554,9 @@ fn discord(l: &mut List) {
             l.note(&format!("Last try: {why}"));
         }
     }
+    if st.discord.status == Status::On {
+        l.button("Sign out", "Forgets the sign-in on this PC. Discord lists it under Authorized Apps", "Sign out", Act::Discord(Cmd::SignOut));
+    }
     if id.is_some() && !matches!(st.discord.status, Status::Ask(_)) {
         return;
     }
@@ -607,6 +610,9 @@ fn spotify(l: &mut List) {
         if !why.is_empty() {
             l.note(&format!("Last try: {why}"));
         }
+    }
+    if st.spotify.status == Status::On {
+        l.button("Sign out", "Forgets the sign-in on this PC. Spotify lists it under Manage apps", "Sign out", Act::Spotify(Cmd::SignOut));
     }
     if id.is_some() && !matches!(st.spotify.status, Status::Ask(_)) {
         return;

@@ -113,9 +113,10 @@ impl ScreenTime {
     }
 }
 
-/// Smooth is removed and the settings stay: what nobody would miss goes, copies of what is elsewhere and notes of the program to itself.
+/// Smooth is removed and the settings stay: what nobody would miss goes, copies of what is elsewhere, notes of the program to itself, and what
+/// lets it into Discord and Spotify.
 pub fn forget(dir: &Path) {
-    for f in ["claude.json", "crash.txt", "update.json", "timer.json"] {
+    for f in ["claude.json", "crash.txt", "update.json", "timer.json", "discord.key", "discord.txt", "spotify.key", "browser.json"] {
         let _ = std::fs::remove_file(dir.join(f));
     }
     let _ = std::fs::remove_dir_all(dir.join("calendars"));
@@ -137,7 +138,7 @@ mod tests {
     fn forgets_only_what_is_not_the_users() {
         let dir = std::env::temp_dir().join(format!("smooth-forget-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("calendars")).unwrap();
-        for f in ["claude.json", "crash.txt", "update.json", "calendars/a.ics", "config.toml", "todos.json"] {
+        for f in ["claude.json", "crash.txt", "update.json", "discord.key", "spotify.key", "calendars/a.ics", "config.toml", "todos.json"] {
             std::fs::write(dir.join(f), "x").unwrap();
         }
         forget(&dir);

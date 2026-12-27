@@ -21,6 +21,8 @@ pub enum Cmd {
     Mute,
     Deafen,
     Leave,
+    /// Forget who has signed in.
+    SignOut,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -94,8 +96,10 @@ impl Worker {
     fn run(&mut self) {
         loop {
             while let Ok(c) = self.rx.try_recv() {
-                if let Cmd::Follow(a) = c {
-                    self.app = a;
+                match c {
+                    Cmd::Follow(a) => self.app = a,
+                    Cmd::SignOut => forget(FILE),
+                    _ => {}
                 }
             }
             let Some(app) = self.app.clone() else {
@@ -154,6 +158,11 @@ impl Worker {
                                 send.push(s.authorize(app, &challenge));
                             }
                             Cmd::Connect => {}
+                            Cmd::SignOut => {
+                                forget(FILE);
+                                // This pipe is signed in for good, so begin with a new one.
+                                return String::new();
+                            }
                             _ if status != Status::On => {}
                             Cmd::Mute | Cmd::Deafen => {
                                 let want = if c == Cmd::Mute { s.mute_next() } else { s.deaf_next() };

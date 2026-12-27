@@ -17,6 +17,8 @@ pub enum Cmd {
     /// Ask for consent, in the browser.
     Connect,
     Look,
+    /// Forget who has signed in.
+    SignOut,
     /// Go on to the song that is this many further.
     Skip(usize),
 }
@@ -84,6 +86,10 @@ impl Worker {
             let Some(c) = waiting.take().or_else(|| self.rx.recv().ok()) else { return };
             match c {
                 Cmd::Follow(a) => self.follow(a),
+                Cmd::SignOut => {
+                    forget(FILE);
+                    self.follow(self.app.clone());
+                }
                 Cmd::Connect if matches!(self.now.status, Status::Ask(_)) => waiting = self.connect(),
                 Cmd::Look if self.token.is_some() => {
                     // One answer is enough for several questions in a row.
