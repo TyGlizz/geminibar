@@ -18,7 +18,7 @@ those who use Smooth: what they will notice, in plain words.
 
 - A fresh copy asks nothing on the internet until you turn something on.
 - The music player works for every app by itself. Where nobody tells what comes next, one line says why.
-- All the songs that come next and everybody in a call can be reached with the mouse wheel. Nothing ends at a fixed number.
+- The mouse wheel reaches all the songs that come next in the music panel, and everybody in a Discord call.
 
 ## 0.7.0
 

@@ -76,9 +76,11 @@ The rest are plain files, including what you copied (switch it off under *Settin
 An optional extension for Chrome, Brave and Edge tells GeminiBar the queue of YouTube, YouTube Music and Apple Music on the web.
 
 1. Turn on *Settings → Music → Songs from the browser*, and click *Open folder* there.
-2. In your browser open `chrome://extensions` and turn on *Developer mode*.
+2. In your browser open `chrome://extensions` (in Brave also `brave://extensions`) and turn on *Developer mode*.
 3. Click *Load unpacked* and choose the folder `extension` that GeminiBar opened. Keep it where it is.
 4. Load the page with your music again.
+
+When a new version of GeminiBar brings a new extension, press the reload button on its card in `chrome://extensions`.
 
 It only runs on those three sites, reads the names of the songs, and passes them to GeminiBar on this PC through the browser's own way to
 talk to one program. It sends nothing to the internet, and no web page or other extension can use it. The code is in
@@ -87,9 +89,9 @@ talk to one program. It sends nothing to the internet, and no web page or other 
 ## Discord and Spotify
 
 Both are optional, and nothing is sent to either until you set them up. The music player works without them, and mute and deafen work
-with keys alone (see below). Each needs a free ID of your own, because neither lets a small
-program like this one serve everybody with a single ID. *Settings → Discord* and *Settings → Music* show the same steps, with buttons to open the
-pages and copy the addresses.
+with keys alone (see below). For the rest each needs a free ID of your own, because an ID that Discord or Spotify has not approved
+works only for a few people. *Settings → Discord* and *Settings → Music* show the same steps, with buttons to open the pages and copy
+the addresses.
 
 **Discord without an ID: mute and deafen**
 
