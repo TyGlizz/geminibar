@@ -3,6 +3,24 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.9.0
+
+### New
+
+- Installing takes a click: open the downloaded file and choose Install, or Just try it to look around first.
+- "Treat as a game" in the menu of an app on the bar, for games that are not found by themselves. The list is under Settings >
+  General.
+- Sign out of Discord and Spotify in Settings. Removing GeminiBar forgets both sign-ins too.
+- Save a copy of your settings and restore it, under Settings > General. Your name, town, calendars, IDs, sign-ins and clipboard are
+  left out. The paths of apps you have pinned stay in, and may contain the name of your Windows folder.
+- Report a problem, under Settings > About. It copies the version, your screens and the last crash for you to read and paste into
+  GitHub. Nothing is sent by itself.
+
+### Better
+
+- It needs much less memory: about half as much with the graphics card on the bar, and it gives back what it does not need after
+  starting, after you close a panel and when a game starts.
+
 ## 0.8.0
 
 ### New

@@ -21,8 +21,7 @@ in Rust: no browser engine, no account, no admin rights.
 ## It stays out of your games
 
 When a game is full screen, the bar hides and stops reading the processor, the graphics card and sound. Steam games and games
-Windows knows are found by themselves. For any other,
-right-click it on the bar and choose *Treat as a game*.
+Windows knows are found by themselves. For any other, right-click it on the bar and choose *Treat as a game*.
 
 ## Install
 
