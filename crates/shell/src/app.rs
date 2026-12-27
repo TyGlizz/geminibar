@@ -255,7 +255,7 @@ impl App {
             let (metric, monday) = util::region();
             cfg.suit(metric, monday);
             // Do not start with an island that has nothing to say.
-            if !os::stats::has_nvidia() {
+            if os::gpu::Card::open().is_none() {
                 cfg.bar.order.retain(|i| *i != Island::Gpu);
             }
         }

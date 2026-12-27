@@ -1,4 +1,5 @@
 //! Processor, memory, disks, network traffic. Read only while something shows them.
+use crate::gpu::Card;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -61,79 +62,10 @@ pub struct Sampler {
     per_process: HashMap<u32, (u64, u64)>,
     process_total: u64,
     top_at: Option<Instant>,
-    /// Loaded the first time the card is asked for.
-    nvml: Option<Nvml>,
+    /// Opened the first time the card is asked for.
+    gpu: Option<Card>,
     /// When it last could not be read. It is tried again after a while: a new driver makes the old handle useless.
     no_card: Option<Instant>,
-}
-
-/// NVIDIA's own counters, read straight from the driver. Each look is a few microseconds and
-/// asks the card for nothing it does not already keep, so games do not notice.
-struct Nvml {
-    stop: unsafe extern "system" fn() -> i32,
-    dev: *mut std::ffi::c_void,
-    name: String,
-    util: unsafe extern "system" fn(*mut std::ffi::c_void, *mut [u32; 2]) -> i32,
-    temp: unsafe extern "system" fn(*mut std::ffi::c_void, u32, *mut u32) -> i32,
-    mem: unsafe extern "system" fn(*mut std::ffi::c_void, *mut [u64; 3]) -> i32,
-}
-// The handle is only a number the driver hands out; the sampler lives on one thread anyway.
-unsafe impl Send for Nvml {}
-impl Drop for Nvml {
-    fn drop(&mut self) {
-        unsafe { (self.stop)() };
-    }
-}
-
-/// Whether the driver that tells about the graphics card is there. Nothing is loaded.
-pub fn has_nvidia() -> bool {
-    std::path::Path::new(&std::env::var_os("SystemRoot").unwrap_or("C:\\Windows".into())).join(r"System32\nvml.dll").is_file()
-}
-
-impl Nvml {
-    #[allow(clippy::missing_transmute_annotations)]
-    fn load() -> Option<Nvml> {
-        use windows::Win32::System::LibraryLoader::*;
-        unsafe {
-            // Only from System32, where the driver puts it, so no other copy can be slipped in.
-            let lib = LoadLibraryExW(w!("nvml.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
-            let f = |n: PCSTR| GetProcAddress(lib, n);
-            let init: unsafe extern "system" fn() -> i32 = std::mem::transmute(f(s!("nvmlInit_v2"))?);
-            let handle: unsafe extern "system" fn(u32, *mut *mut std::ffi::c_void) -> i32 = std::mem::transmute(f(s!("nvmlDeviceGetHandleByIndex_v2"))?);
-            let name: unsafe extern "system" fn(*mut std::ffi::c_void, *mut u8, u32) -> i32 = std::mem::transmute(f(s!("nvmlDeviceGetName"))?);
-            let stop: unsafe extern "system" fn() -> i32 = std::mem::transmute(f(s!("nvmlShutdown"))?);
-            let util = std::mem::transmute::<_, unsafe extern "system" fn(*mut std::ffi::c_void, *mut [u32; 2]) -> i32>(f(s!("nvmlDeviceGetUtilizationRates"))?);
-            let temp = std::mem::transmute::<_, unsafe extern "system" fn(*mut std::ffi::c_void, u32, *mut u32) -> i32>(f(s!("nvmlDeviceGetTemperature"))?);
-            let mem = std::mem::transmute::<_, unsafe extern "system" fn(*mut std::ffi::c_void, *mut [u64; 3]) -> i32>(f(s!("nvmlDeviceGetMemoryInfo"))?);
-            if init() != 0 {
-                return None;
-            }
-            let mut dev = std::ptr::null_mut();
-            if handle(0, &mut dev) != 0 {
-                stop();
-                return None;
-            }
-            let mut buf = [0u8; 96];
-            let label = if name(dev, buf.as_mut_ptr(), buf.len() as u32) == 0 {
-                let end = buf.iter().position(|b| *b == 0).unwrap_or(buf.len());
-                String::from_utf8_lossy(&buf[..end]).trim_start_matches("NVIDIA ").to_string()
-            } else {
-                "GPU".into()
-            };
-            Some(Nvml { stop, dev, name: label, util, temp, mem })
-        }
-    }
-    fn read(&self) -> Option<Gpu> {
-        let (mut u, mut t, mut m) = ([0u32; 2], 0u32, [0u64; 3]);
-        unsafe {
-            if (self.util)(self.dev, &mut u) != 0 {
-                return None;
-            }
-            let _ = (self.temp)(self.dev, 0, &mut t);
-            let _ = (self.mem)(self.dev, &mut m);
-        }
-        Some(Gpu { name: self.name.clone(), load: u[0].min(100) as f32 / 100.0, temp: t, mem_used: m[2], mem_total: m[0] })
-    }
 }
 
 fn ft(t: FILETIME) -> u64 {
@@ -149,7 +81,7 @@ fn cpu_times() -> (u64, u64) {
 }
 
 impl Sampler {
-    /// `gpu`: also look at the graphics card. Nothing of it is loaded until then.
+    /// `gpu`: also look at the graphics card. It is let go of when nobody does.
     pub fn sample(&mut self, disks: bool, disk_activity: bool, gpu: bool) -> Stats {
         let (idle, total) = cpu_times();
         let (di, dt) = (idle.saturating_sub(self.cpu.0), total.saturating_sub(self.cpu.1));
@@ -173,7 +105,12 @@ impl Sampler {
         } else {
             self.drives.clear();
         }
-        let gpu = if gpu { self.card() } else { None };
+        let gpu = if gpu {
+            self.card()
+        } else {
+            self.gpu = None;
+            None
+        };
         Stats { gpu, cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: list, down, up }
     }
 
@@ -181,13 +118,17 @@ impl Sampler {
         if self.no_card.is_some_and(|t| t.elapsed().as_secs() < 60) {
             return None;
         }
-        if self.nvml.is_none() {
-            self.nvml = Nvml::load();
-        }
-        let now = self.nvml.as_ref().and_then(Nvml::read);
+        // The first look has nothing to compare the work with, so it says that there was none.
+        let now = match &mut self.gpu {
+            Some(c) => c.read(),
+            None => {
+                self.gpu = Card::open();
+                self.gpu.as_mut().and_then(Card::read).map(|g| Gpu { load: 0.0, ..g })
+            }
+        };
         self.no_card = now.is_none().then(Instant::now);
         if now.is_none() {
-            self.nvml = None;
+            self.gpu = None;
         }
         now
     }

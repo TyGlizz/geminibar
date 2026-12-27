@@ -138,6 +138,14 @@ fn main() {
                 x.blur(8);
                 println!("{} choices", wallpaper::choices(60).len());
             }
+            // Beside `nvidia-smi --query-gpu=utilization.gpu,memory.used,temperature.gpu --format=csv -l 1`.
+            "gpu" => {
+                let Some(mut c) = smooth_platform::gpu::Card::open() else { return println!("no card") };
+                for _ in 0..30 {
+                    std::thread::sleep(std::time::Duration::from_secs(1));
+                    println!("{:?}", c.read());
+                }
+            }
             "web" => println!("{:?}", web::get("https://api.open-meteo.com/v1/forecast?latitude=52&longitude=21&current=temperature_2m").map(|t| t.len())),
             "privacy" => {
                 privacy::watch(show("in use"));
